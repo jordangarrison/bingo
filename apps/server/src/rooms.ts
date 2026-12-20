@@ -6,6 +6,7 @@ import type * as Effect from 'effect/Effect'
 import type * as Option from 'effect/Option'
 
 import type { AuthServiceShape } from './auth'
+import type { RoomCreationFailed } from './rooms.errors'
 import type { GameStoreShape } from './store'
 
 export interface Room {
@@ -17,7 +18,7 @@ export class Rooms extends Context.Service<
   Rooms,
   {
     readonly find: (roomId: string) => Effect.Effect<Option.Option<Room>>
-    readonly create: (room: CreatedRoom) => Effect.Effect<void>
+    readonly create: (room: CreatedRoom) => Effect.Effect<void, RoomCreationFailed>
   }
 >()('bingo/Rooms') {}
 

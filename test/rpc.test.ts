@@ -7,22 +7,22 @@ import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'vitest'
 
-import { ServerConfig } from '../apps/server/src/config'
+import { ServerConfigLayer } from '../apps/server/src/config'
 import { BingoRoutes } from '../apps/server/src/routes'
-import { SQLiteLive } from '../apps/server/src/sqlite'
+import { SQLiteRoomsLayer } from '../apps/server/src/sqlite'
 import { defaultGameState } from '../apps/server/src/store'
 import { gameClient } from '../apps/web/src/rpc'
 
 describe('game RPC', () => {
   it('checks the request cookie and shares Christmas rounds with viewers', async () => {
     const pin = crypto.randomUUID()
-    const config = ServerConfig.layer.pipe(
+    const config = ServerConfigLayer.pipe(
       Layer.provide(
         ConfigProvider.layer(ConfigProvider.fromUnknown({ BINGO_DB_PATH: ':memory:', BINGO_CALLER_PIN: pin }))
       )
     )
     const app = HttpRouter.toWebHandler(
-      BingoRoutes.pipe(Layer.provide([SQLiteLive, HttpServer.layerServices]), Layer.provide(config)),
+      BingoRoutes.pipe(Layer.provide([SQLiteRoomsLayer, HttpServer.layerServices]), Layer.provide(config)),
       { disableLogger: true }
     )
     const session = { cookie: '' }

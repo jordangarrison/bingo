@@ -64,6 +64,9 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigData
       }
     }
   )
-
-  public static readonly layer: Layer.Layer<ServerConfig, Config.ConfigError> = Layer.effect(this, this.make)
 }
+
+export const ServerConfigLayer: Layer.Layer<ServerConfig, Config.ConfigError> = Layer.effect(
+  ServerConfig,
+  ServerConfig.make
+)

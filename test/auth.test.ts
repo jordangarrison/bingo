@@ -4,11 +4,11 @@ import * as Option from 'effect/Option'
 import { describe, expect, it } from 'vitest'
 
 import type { AuthRequestMeta } from '../apps/server/src/auth'
-import { AuthService, CALLER_COOKIE_NAME, VIEWER_COOKIE_NAME } from '../apps/server/src/auth'
+import { AuthService, AuthServiceLayer, CALLER_COOKIE_NAME, VIEWER_COOKIE_NAME } from '../apps/server/src/auth'
 import { ServerConfig } from '../apps/server/src/config'
 
 const makeTestLayer = (overrides: { readonly callerPin: string; readonly inviteCode?: string }) =>
-  AuthService.layer.pipe(
+  AuthServiceLayer.pipe(
     Layer.provide(
       Layer.succeed(ServerConfig, {
         host: '127.0.0.1',
