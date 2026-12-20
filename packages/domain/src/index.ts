@@ -21,6 +21,9 @@ export const GamePatternId = Schema.Literals([
   'free-play',
   'tree',
   'gift',
+  'snowflake',
+  'candy-cane',
+  'star',
   'any-line',
   'four-corners',
   'x-pattern',
@@ -64,6 +67,35 @@ export const GAME_PATTERNS: readonly GamePatternPreset[] = [
     label: 'Wrapped Gift',
     summary: 'Cover the outside edge and both center ribbons.',
     cells: makeMask((row, col) => row % 2 === 0 || col % 2 === 0),
+  },
+  {
+    id: 'snowflake',
+    label: 'Snowflake',
+    summary: 'Cover both diagonals, the middle row and the middle column.',
+    cells: makeMask((row, col) => row === 2 || col === 2 || row === col || row + col === 4),
+  },
+  {
+    id: 'candy-cane',
+    label: 'Candy Cane',
+    summary: 'Cover the curved hook and follow the G column down to the bottom.',
+    cells: makeMask((row, col) => (row === 0 ? col === 1 || col === 2 : col === 3 || (row === 1 && col === 0))),
+  },
+  {
+    id: 'star',
+    label: 'Star',
+    summary: 'Cover the five points and the center of the star.',
+    cells: makeMask((row, col) => {
+      if (row === 0) {
+        return col === 2
+      }
+      if (row === 1) {
+        return true
+      }
+      if (row === 2) {
+        return col >= 1 && col <= 3
+      }
+      return Math.abs(col - 2) === row - 2
+    }),
   },
   {
     id: 'any-line',
