@@ -1,11 +1,19 @@
-# Bingo PR previews
+# Bingo deployments
 
 The [preview workflow](../.github/workflows/preview.yml) follows Alchemy’s
 [CI guide](https://alchemy.run/environments/ci/) and
 [Cloudflare tutorial](https://alchemy.run/cloudflare/tutorial/part-5/).
-It uses the locked Alchemy 2.0.0-beta.88 CLI through pnpm. Production stays manual.
+It uses the locked Alchemy 2.0.0-beta.88 CLI through pnpm.
 
-## Set up once
+## Production
+
+[Production](../.github/workflows/production.yml) runs after a push to `main`, including a merged PR. To retry, dispatch the workflow on `main`. Runs serialize, check the current branch head before deployment, run the test suite and build the client. Alchemy updates the existing `prod` stage. The final check loads the board and verifies that anonymous visitors need an invite.
+
+Restrict the GitHub **production** environment to the `main` branch. Store the existing `BINGO_CALLER_PIN`, `BINGO_INVITE_CODE` and `BINGO_SESSION_SECRET` there to preserve credentials and sessions. Set `CLOUDFLARE_ACCOUNT_ID` and a dedicated `CLOUDFLARE_API_TOKEN` with Workers Scripts Write, Secrets Store Write and Zone Read for the production zone. Keep deployment credentials out of build and test steps.
+
+Both environments currently use separate tokens in the same account. Workers Scripts Write applies across that account. Keep push access limited to trusted contributors.
+
+## PR preview setup
 
 1. Use a dedicated Cloudflare preview account with a workers.dev subdomain.
    The stack uses `Cloudflare.state()` for remote state. A separate account
@@ -36,7 +44,7 @@ head to `pr-<number>`. Fork and Dependabot PRs skip the job, including
 cleanup. The PR comment links to the stable workers.dev URL from the stack
 output. Each stage has its own Worker, Durable Object, room code, caller PIN
 and session key. New pushes preserve the room. Only `prod` can attach the
-production route.
+production custom domain.
 
 With `BINGO_PREVIEW_SECRET` exported locally, run the following from a trusted
 checkout in a private terminal for PR 42.

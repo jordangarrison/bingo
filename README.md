@@ -10,7 +10,7 @@ Unlock **Caller**, then select **Rooms → Create room**. Save the new room code
 
 ## Deploy to Cloudflare
 
-See [GitHub Actions previews](docs/ci.md) for pull request deployments and cleanup.
+GitHub Actions deploys production on pushes to `main`. See [deployment setup](docs/ci.md) for environment secrets, PR previews and cleanup. The steps below also support a manual deployment.
 
 The game runs on a Worker with static assets and one SQLite-backed Durable Object per room. Each object stores the round and broadcasts calls to viewers. It starts with an empty board on first deployment. The Node server and its database can stay offline.
 
