@@ -4,9 +4,15 @@ One person opens **Caller**, enters the PIN and draws balls or marks numbers fro
 
 Christmas Eve is the default theme. Snow Day and the four original themes are available on each device. Choose Christmas Tree or Wrapped Gift in the caller’s pattern panel, or tap the grid to draw a custom pattern.
 
+## Run simultaneous games
+
+Unlock **Caller**, then select **Rooms → Create room**. Save the new room code and caller PIN before hiding them. Use **Copy player link** for viewers and **Open room in a new tab** to call that game. Each tab keeps its own board. Changing the pattern keeps the called numbers. **New round** clears only the current room.
+
 ## Deploy to Cloudflare
 
-The game runs on a Worker with static assets and one SQLite-backed Durable Object. The object stores the round and broadcasts calls to viewers. It starts with an empty board on first deployment. The Node server and its database can stay offline.
+See [GitHub Actions previews](docs/ci.md) for pull request deployments and cleanup.
+
+The game runs on a Worker with static assets and one SQLite-backed Durable Object per room. Each object stores the round and broadcasts calls to viewers. It starts with an empty board on first deployment. The Node server and its database can stay offline.
 
 1. Run `nix develop` and `pnpm install --frozen-lockfile`.
 2. Run `pnpm exec alchemy profile edit --profile default --add Cloudflare` and connect the account that will own the game.

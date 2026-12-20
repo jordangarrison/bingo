@@ -1,8 +1,10 @@
 // @vitest-environment node
+import { CreatedRoom } from '@bingo/domain'
 import * as ConfigProvider from 'effect/ConfigProvider'
 import * as Effect from 'effect/Effect'
 import { FetchHttpClient, HttpRouter, HttpServer } from 'effect/http'
 import * as Layer from 'effect/Layer'
+import * as Schema from 'effect/Schema'
 import { describe, expect, it } from 'vitest'
 
 import { ServerConfig } from '../apps/server/src/config'
@@ -49,6 +51,15 @@ describe('game RPC', () => {
       expect(cookie.length).toBeGreaterThan(0)
       session.cookie = cookie
       const saved = yield* client.saveGame({ game })
+      const created = yield* Effect.tryPromise(() =>
+        app.handler(new Request('http://localhost/api/rooms', { method: 'POST', headers: { cookie } }))
+      )
+      const room = yield* Schema.decodeUnknownEffect(CreatedRoom)(yield* Effect.tryPromise(() => created.json()))
+      session.cookie = created.headers.get('set-cookie')?.split(';')[0] ?? ''
+      const other = yield* gameClient('http://localhost/api/rpc', room.roomId)
+      expect((yield* other.readGame()).calledNumbers).toEqual([])
+      yield* other.saveGame({ game: { ...game, calledNumbers: [7] } })
+      expect((yield* other.readGame()).calledNumbers).toEqual([7])
       session.cookie = ''
       expect(saved).toEqual({ ...game, revision: 1 })
       expect(yield* client.readGame()).toEqual(saved)
