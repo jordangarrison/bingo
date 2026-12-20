@@ -4,6 +4,16 @@ import * as Config from 'effect/Config'
 import * as Effect from 'effect/Effect'
 import * as Redacted from 'effect/Redacted'
 
+const workerRouting = (stage: string) => {
+  if (stage === 'prod') {
+    return { domain: 'bingo.garrisonsbygrace.com' }
+  }
+  if (/^pr-[1-9]\d*$/u.test(stage)) {
+    return { name: `bingo-${stage}` }
+  }
+  return {}
+}
+
 export default Stack(
   'ArringtonBingo',
   {
@@ -11,12 +21,12 @@ export default Stack(
     state: state(),
   },
   Effect.gen(function* deployBingo() {
-    const production = (yield* Stage) === 'prod'
+    const stage = yield* Stage
     const roomCode = Config.Redacted('BINGO_INVITE_CODE')
-    const invite = yield* production ? roomCode : roomCode.pipe(Config.withDefault(Redacted.make('')))
-    const routing = production ? { domain: 'bingo.garrisonsbygrace.com', workersDev: true } : { workersDev: true }
+    const invite = yield* stage === 'prod' ? roomCode : roomCode.pipe(Config.withDefault(Redacted.make('')))
     const worker = yield* Worker('Bingo', {
-      ...routing,
+      ...workerRouting(stage),
+      workersDev: true,
       routes: [],
       main: './apps/server/src/worker.ts',
       compatibility: { date: '2026-11-01', flags: ['nodejs_compat'] },

@@ -69,7 +69,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "Arrington Christmas Bingo — Effect UI + SQLite web app";
+    description = "Bingo — Effect UI + SQLite web app";
     license = lib.licenses.mit;
     mainProgram = "bingo-server";
   };

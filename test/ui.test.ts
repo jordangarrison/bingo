@@ -28,10 +28,14 @@ describe('Effect UI', () => {
         },
         root
       )
-      expect(root.querySelector('.family-name')?.textContent).toBe('Snow Day')
+      expect(root.querySelector('.room-name')?.textContent?.trim()).toBe('Snow Day')
       root.querySelector<HTMLButtonElement>('nav button:nth-child(3)')?.click()
       yield* Effect.tryPromise(() => expect.poll(() => root.textContent).toContain('Playing in Snow Day'))
       expect(root.textContent?.includes('Save name')).toBe(callerAuthenticated)
+      root.querySelector<HTMLButtonElement>('nav button:last-child')?.click()
+      yield* Effect.tryPromise(() =>
+        expect.poll(() => root.querySelector('.print-card span')?.textContent).toBe('Snow Day')
+      )
     })
     // oxlint-disable-next-line no-restricted-properties -- Run the mounted UI in a scoped test.
     await Effect.runPromise(Effect.scoped(program).pipe(Effect.ensuring(Effect.sync(() => root.remove()))))
@@ -51,7 +55,7 @@ describe('Effect UI', () => {
         },
         root
       )
-      expect(root.textContent).toContain('Christmas Bingo')
+      expect(root.querySelector('h1')?.textContent).toBe('Bingo')
       expect(root.textContent).toContain('Waiting for the first call')
       root.querySelector<HTMLButtonElement>('nav button:nth-child(2)')?.click()
       yield* Effect.tryPromise(() => expect.poll(() => root.textContent).toContain('Christmas Tree'))
@@ -61,6 +65,7 @@ describe('Effect UI', () => {
       expect(root.textContent).toContain('Star')
       root.querySelector<HTMLButtonElement>('nav button:last-child')?.click()
       yield* Effect.tryPromise(() => expect.poll(() => root.querySelectorAll('.print-card').length).toBe(4))
+      expect(root.querySelector('.print-card span')?.textContent).toBe('Bingo')
     })
     // oxlint-disable-next-line no-restricted-properties -- Run the mounted UI in a scoped test.
     await Effect.runPromise(Effect.scoped(program).pipe(Effect.ensuring(Effect.sync(() => root.remove()))))

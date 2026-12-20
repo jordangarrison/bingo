@@ -8,7 +8,7 @@ import type { Model } from '../model'
 import { inviteUrl, roomUrl } from '../room'
 import { inviteQr } from './invite-qr'
 
-export const roomLabel = (roomId: string): string => (roomId === '' ? 'Family room' : `Room · ${roomId.slice(0, 6)}`)
+export const roomLabel = (roomId: string): string => (roomId === '' ? 'Main room' : `Room · ${roomId.slice(0, 6)}`)
 const button = 'rounded-xl font-bold px-4 py-3 text-center disabled:opacity-50'
 const secondary = `theme-btn-secondary border ${button}`
 const primary = `theme-btn-primary ${button}`
@@ -123,7 +123,7 @@ export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Conte
             .children(`Playing in ${model.syncedGame.roomName ?? roomLabel(model.roomId)}`),
           ...(model.roomId === ''
             ? []
-            : [h.a.attr('href', '/').class('text-sm font-bold underline').children('Back to family room')])
+            : [h.a.attr('href', '/').class('text-sm font-bold underline').children('Back to main room')])
         ),
       ...(model.callerAuthenticated ? [nameForm(model, h)] : []),
       h.div

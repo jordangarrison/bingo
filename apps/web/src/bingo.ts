@@ -15,13 +15,16 @@ export const Bingo = Html.component({ name: 'Bingo', props: Flags, model: Model,
     return $.set(result.model).run(...(result.commands ?? []))
   },
   view: (h, model) => view(model, h),
-  head: ({ model }) => [
-    Head.title(
-      Option.match(currentBall(model.calledNumbers), {
-        onNone: () => 'Arrington Christmas Bingo',
-        onSome: (num) => `${formatBall(num)} · Arrington Christmas Bingo`,
-      })
-    ),
-  ],
+  head: ({ model }) => {
+    const title = model.syncedGame.roomName ? `${model.syncedGame.roomName} · Bingo` : 'Bingo'
+    return [
+      Head.title(
+        Option.match(currentBall(model.calledNumbers), {
+          onNone: () => title,
+          onSome: (num) => `${formatBall(num)} · ${title}`,
+        })
+      ),
+    ]
+  },
   subscriptions: ($) => subscriptions($.model),
 })

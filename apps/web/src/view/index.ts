@@ -19,12 +19,12 @@ const TABS: readonly { readonly id: ActiveTab; readonly label: string }[] = [
 ]
 
 const THEMES: readonly { readonly id: ThemeId; readonly label: string; readonly swatch: string }[] = [
-  { id: 'noel', label: 'Christmas Eve', swatch: 'bg-[#af203a] border-[#ffd68c]' },
-  { id: 'snow', label: 'Snow Day', swatch: 'bg-[#e3f5ff] border-[#33658a]' },
   { id: 'felt', label: 'Pine Felt', swatch: 'bg-[#1b3b2b] border-[#e5a93c]' },
   { id: 'parchment', label: 'Parchment', swatch: 'bg-[#f4ece0] border-[#b83a16]' },
   { id: 'high-contrast', label: 'High Contrast', swatch: 'bg-white border-[#111111]' },
   { id: 'hearth', label: 'Hearth', swatch: 'bg-[#1c1917] border-[#f2b249]' },
+  { id: 'noel', label: 'Christmas Eve', swatch: 'bg-[#af203a] border-[#ffd68c]' },
+  { id: 'snow', label: 'Snow Day', swatch: 'bg-[#e3f5ff] border-[#33658a]' },
 ]
 
 const renderInviteGate = (model: Model, h: Html.H<Message>) =>
@@ -88,16 +88,19 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
           h.div
             .class('flex items-center gap-2.5')
             .children(
-              h.img.attr('src', '/favicon.svg').attr('alt', '').class('w-11 h-11 sm:w-14 sm:h-14'),
+              h.img.attr('src', '/favicon.svg?v=4').attr('alt', '').class('w-11 h-11 sm:w-14 sm:h-14'),
               h.h1
                 .class('font-display text-xl sm:text-3xl font-extrabold tracking-tight leading-tight')
                 .children(
-                  h.span
-                    .class('family-name break-all')
-                    .children(
-                      model.syncedGame.roomName ?? (model.roomId === '' ? 'Arrington' : roomLabel(model.roomId))
-                    ),
-                  'Christmas Bingo'
+                  ...Option.toArray(
+                    Option.map(
+                      Option.fromNullishOr(
+                        model.syncedGame.roomName ?? (model.roomId ? roomLabel(model.roomId) : undefined)
+                      ),
+                      (name) => h.span.class('room-name break-all').children(name, ' ')
+                    )
+                  ),
+                  'Bingo'
                 ),
               h.span
                 .class(
