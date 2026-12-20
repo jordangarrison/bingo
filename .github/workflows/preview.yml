@@ -69,7 +69,7 @@ jobs:
           BINGO_PREVIEW_SECRET: ${{ secrets.BINGO_PREVIEW_SECRET }}
         run: |
           node scripts/preview.mjs deploy "$STAGE"
-          url=$(pnpm exec alchemy state read "ArringtonBingo/$STAGE/output" |
+          url=$(pnpm exec alchemy state read --log-level error "ArringtonBingo/$STAGE/output" |
             jq -er '.url | select(test("^https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev$"))')
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
