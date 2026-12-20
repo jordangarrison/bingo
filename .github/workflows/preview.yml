@@ -1,0 +1,98 @@
+name: Bingo preview
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, closed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: bingo-preview-${{ github.event.number }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    environment:
+      name: preview
+      url: ${{ steps.deploy.outputs.url }}
+    env:
+      PR: ${{ github.event.number }}
+      STAGE: pr-${{ github.event.number }}
+    steps:
+      # Reconcile the current PR even if an old run is retried after close or reopen.
+      - name: Read current PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+            jq -er --arg repo "$GITHUB_REPOSITORY" '
+              select(.head.repo.full_name == $repo) |
+              "state=\(.state)\nref=\(.head.sha)"
+            ' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ steps.pr.outputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          version: 12.9.0
+      - run: pnpm install --frozen-lockfile
+
+      - name: Destroy closed preview
+        if: steps.pr.outputs.state == 'closed'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: pnpm exec alchemy destroy --stage "$STAGE" --yes
+
+      - if: steps.pr.outputs.state == 'open'
+        run: pnpm run build:client
+
+      - name: Deploy preview
+        id: deploy
+        if: steps.pr.outputs.state == 'open'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BINGO_PREVIEW_SECRET: ${{ secrets.BINGO_PREVIEW_SECRET }}
+        run: |
+          node scripts/preview.mjs deploy "$STAGE"
+          url=$(pnpm exec alchemy state read "ArringtonBingo/$STAGE/output" |
+            jq -er '.url | select(test("^https://[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev$"))')
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Update preview comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.deploy.outputs.url }}
+          SHA: ${{ steps.pr.outputs.ref }}
+        run: |
+          marker='<!-- bingo-preview -->'
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
+          id=$(gh api --paginate "$comments" |
+            jq -sr --arg marker "$marker" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty')
+          if [[ -n "$URL" ]]; then
+            message="[Open Bingo preview]($URL) for \`${SHA:0:7}\`. Ask the maintainer for the room code."
+          elif [[ -n "$id" ]]; then
+            message="Bingo preview removed."
+          else
+            exit 0
+          fi
+          body=$(printf '%s\n%s' "$marker" "$message")
+          if [[ -n "$id" ]]; then
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body"
+          else
+            gh api --silent --method POST "$comments" -f body="$body"
+          fi
