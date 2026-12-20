@@ -7,7 +7,7 @@ import type { Html } from 'effect/ui/html'
 import { Message } from '../message'
 import type { ActiveTab, Model, ThemeId } from '../model'
 import { callerView } from './caller'
-import { liveView } from './live'
+import { liveView, tvView } from './live'
 import { printView } from './print'
 import { roomPanel, roomLabel } from './rooms'
 
@@ -69,12 +69,17 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   const content = gated
     ? renderInviteGate(model, h)
     : Match.value(model.activeTab).pipe(
+        Match.when('tv', () => tvView(model, h)),
         Match.when('live', () => liveView(model, h)),
         Match.when('caller', () => callerView(model, h)),
         Match.when('rooms', () => roomPanel(model, h, renderInviteGate(model, h))),
         Match.when('print', () => printView(model, h)),
         Match.exhaustive
       )
+
+  if (!gated && model.activeTab === 'tv') {
+    return content
+  }
 
   return h.div.class('theme-page min-h-screen flex flex-col').children(
     h.header.class('holiday-header no-print theme-surface border-b sticky top-0 z-20').children(
