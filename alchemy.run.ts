@@ -14,10 +14,10 @@ export default Stack(
     const production = (yield* Stage) === 'prod'
     const roomCode = Config.Redacted('BINGO_INVITE_CODE')
     const invite = yield* production ? roomCode : roomCode.pipe(Config.withDefault(Redacted.make('')))
-    const useRoute = production && (yield* Config.Boolean('BINGO_ENABLE_ROUTE').pipe(Config.withDefault(true)))
+    const routing = production ? { domain: 'bingo.garrisonsbygrace.com', workersDev: true } : { workersDev: true }
     const worker = yield* Worker('Bingo', {
-      workersDev: true,
-      routes: useRoute ? [{ pattern: 'bingo.garrisonsbygrace.com/*', zoneName: 'garrisonsbygrace.com' }] : [],
+      ...routing,
+      routes: [],
       main: './apps/server/src/worker.ts',
       compatibility: { date: '2026-11-01', flags: ['nodejs_compat'] },
       assets: { directory: './dist', runWorkerFirst: ['/api/*', '/'] },

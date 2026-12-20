@@ -25,7 +25,7 @@ The game runs on a Worker with static assets and one SQLite-backed Durable Objec
 | `BINGO_SESSION_SECRET` | Required for Cloudflare. Generate once with `openssl rand -hex 32`. Reuse it across deploys. Changing it signs everyone out. |
 | `BINGO_INVITE_CODE` | Required for production. Give viewers this room code. Local games without a code allow anyone with the URL to watch. |
 
-Production routes `bingo.garrisonsbygrace.com/*` to the Worker. Keep the existing proxied DNS record. The Worker handles all requests on that hostname without contacting the home tunnel. To return traffic to the existing tunnel, set `BINGO_ENABLE_ROUTE=false` when planning and deploying. Other stages leave the hostname alone.
+Alchemy attaches `bingo.garrisonsbygrace.com` as the production Worker’s custom domain. Cloudflare manages DNS and HTTPS for this hostname. Keep the hostname out of the home tunnel configuration. Preview stages use workers.dev and leave production DNS alone.
 
 The production stage uses Alchemy’s Cloudflare state store. Keep the stage and room name stable to reuse the same resources. Use `pnpm run dev:worker` for a local Wrangler simulation with the same variables in a private `.dev.vars` file. Local state is separate from production. Use Alchemy for deployments.
 
