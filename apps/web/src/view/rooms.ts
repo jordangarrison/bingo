@@ -1,3 +1,4 @@
+import { MAX_ROOM_NAME_LENGTH } from '@bingo/domain'
 import * as Option from 'effect/Option'
 import type { View } from 'effect/ui'
 import type { Html } from 'effect/ui/html'
@@ -84,6 +85,32 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
   })
 }
 
+const nameForm = (model: Model, h: Html.H<Message>) => {
+  const name = model.nameDraft ?? model.syncedGame.roomName ?? ''
+  return h.form
+    .class('flex flex-wrap gap-3 items-end')
+    .on('submit', Message.SubmittedRoomName())
+    .children(
+      h.label.class('flex flex-col gap-1 font-bold flex-1 min-w-48').children(
+        'Room name',
+        h.input
+          .attr('type', 'text')
+          .attr('maxlength', String(MAX_ROOM_NAME_LENGTH))
+          .attr('placeholder', roomLabel(model.roomId))
+          .class('theme-tile border rounded-xl px-4 py-3')
+          .value(name)
+          .disabled(model.renaming)
+          .on('input', ({ value }) => Message.ChangedRoomName({ value }))
+      ),
+      h.button
+        .attr('type', 'submit')
+        .class(primary)
+        .disabled(model.renaming || !name.trim() || name.trim() === model.syncedGame.roomName)
+        .children(model.renaming ? 'Saving…' : 'Save name'),
+      ...(model.nameError ? [h.p.attr('role', 'alert').children(model.nameError)] : [])
+    )
+}
+
 export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Content<Message>): View.Content<Message> =>
   h.div
     .class('max-w-4xl mx-auto flex flex-col gap-5')
@@ -91,11 +118,14 @@ export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Conte
       h.div
         .class('flex items-center justify-between flex-wrap gap-2')
         .children(
-          h.h2.class('font-display text-xl font-bold').children(`Playing in ${roomLabel(model.roomId)}`),
+          h.h2
+            .class('font-display text-xl font-bold break-all')
+            .children(`Playing in ${model.syncedGame.roomName ?? roomLabel(model.roomId)}`),
           ...(model.roomId === ''
             ? []
             : [h.a.attr('href', '/').class('text-sm font-bold underline').children('Back to family room')])
         ),
+      ...(model.callerAuthenticated ? [nameForm(model, h)] : []),
       h.div
         .class('grid md:grid-cols-2 gap-5 items-start')
         .children(h.section.class('theme-surface rounded-2xl border p-6').children(creationPanel(model, h)), joinForm)

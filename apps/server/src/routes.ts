@@ -1,4 +1,5 @@
 import { GameRpc } from '@bingo/contracts'
+import { MAX_ROOM_NAME_LENGTH } from '@bingo/domain'
 import * as Effect from 'effect/Effect'
 import * as HttpRouter from 'effect/http/HttpRouter'
 import * as HttpServerRequest from 'effect/http/HttpServerRequest'
@@ -159,9 +160,20 @@ export const BingoRoutes = HttpRouter.use((router) =>
             Effect.flatMap(auth.isViewer(meta), (allowed) =>
               allowed ? store.read : Effect.fail('InviteRequired' as const)
             ),
+          renameRoom: ({ name }) =>
+            Effect.gen(function* renameRoom() {
+              if (!(yield* auth.isCaller(meta))) {
+                return yield* Effect.fail('CallerRequired' as const)
+              }
+              const trimmed = name.trim()
+              if (!trimmed || trimmed.length > MAX_ROOM_NAME_LENGTH || /[\p{Cc}]/u.test(trimmed)) {
+                return yield* Effect.fail('InvalidRoomName' as const)
+              }
+              return yield* store.write({ name: trimmed })
+            }),
           saveGame: ({ game, patternOnly }) =>
             Effect.flatMap(auth.isCaller(meta), (allowed) =>
-              allowed ? store.write(game, patternOnly) : Effect.fail('CallerRequired' as const)
+              allowed ? store.write({ game, patternOnly }) : Effect.fail('CallerRequired' as const)
             ),
         })
         const handle = yield* RpcServer.toHttpEffect(GameRpc).pipe(

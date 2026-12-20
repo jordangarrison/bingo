@@ -1,3 +1,4 @@
+import { initialCardMarks } from '@bingo/domain'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import { BrowserHost } from 'effect/ui/html'
@@ -8,6 +9,34 @@ import { Message } from '../apps/web/src/message'
 import { inviteQrSource } from '../apps/web/src/view/invite-qr'
 
 describe('Effect UI', () => {
+  it.each([true, false])('shows the name and limits editing to callers (caller=%s)', async (callerAuthenticated) => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const program = Effect.gen(function* viewRoom() {
+      yield* BrowserHost.mountEffect(
+        Bingo,
+        {
+          maybePrefs: Option.none(),
+          maybeGame: Option.some({
+            roomName: 'Snow Day',
+            calledNumbers: [],
+            patternId: 'tree' as const,
+            customPatternMask: initialCardMarks(),
+          }),
+          initialPrintBaseSeed: 1234,
+          authStatus: { callerAuthenticated, viewerAuthenticated: true, inviteRequired: false },
+        },
+        root
+      )
+      expect(root.querySelector('.family-name')?.textContent).toBe('Snow Day')
+      root.querySelector<HTMLButtonElement>('nav button:nth-child(3)')?.click()
+      yield* Effect.tryPromise(() => expect.poll(() => root.textContent).toContain('Playing in Snow Day'))
+      expect(root.textContent?.includes('Save name')).toBe(callerAuthenticated)
+    })
+    // oxlint-disable-next-line no-restricted-properties -- Run the mounted UI in a scoped test.
+    await Effect.runPromise(Effect.scoped(program).pipe(Effect.ensuring(Effect.sync(() => root.remove()))))
+  })
+
   it('mounts the live board, switches to caller controls and renders printable cards', async () => {
     const root = document.createElement('div')
     document.body.append(root)

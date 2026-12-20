@@ -92,7 +92,11 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               h.h1
                 .class('font-display text-xl sm:text-3xl font-extrabold tracking-tight leading-tight')
                 .children(
-                  h.span.class('family-name').children(model.roomId === '' ? 'Arrington' : roomLabel(model.roomId)),
+                  h.span
+                    .class('family-name break-all')
+                    .children(
+                      model.syncedGame.roomName ?? (model.roomId === '' ? 'Arrington' : roomLabel(model.roomId))
+                    ),
                   'Christmas Bingo'
                 ),
               h.span

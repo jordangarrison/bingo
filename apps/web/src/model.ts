@@ -24,6 +24,9 @@ export const LocalPrefsJsonString = Schema.fromJsonString(LocalPrefs)
 
 export const Model = Schema.Struct({
   activeTab: ActiveTab,
+  nameDraft: Schema.NullOr(Schema.String),
+  renaming: Schema.Boolean,
+  nameError: Schema.NullOr(Schema.String),
   roomId: Schema.String,
   createdRoom: Schema.Option(CreatedRoom),
   creatingRoom: Schema.Boolean,
