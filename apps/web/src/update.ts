@@ -10,6 +10,7 @@ import {
   DrawRandomBall,
   GeneratePrintSeed,
   LogoutCaller,
+  ScrollToTop,
   persistSharedGameCommand,
   saveLocalPrefsCommand,
   SubmitCallerPin,
@@ -75,6 +76,7 @@ export const update = (model: Model, message: Message): Transition =>
       }),
     InviteCopied: ({ copied }) => ({ model: { ...model, inviteCopied: Option.some(copied) } }),
     SelectedTab: ({ tab }) => ({
+      commands: [ScrollToTop.make()],
       model: modifyFields(model, {
         activeTab: () => tab,
         confirmingNewGame: () => false,

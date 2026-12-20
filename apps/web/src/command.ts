@@ -1,9 +1,7 @@
 import { JoinedRoom, spokenBall } from '@bingo/domain'
-import { BrowserKeyValueStore } from '@effect/platform-browser'
 import * as Array from 'effect/Array'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
-import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as Random from 'effect/Random'
 import * as Schema from 'effect/Schema'
 import { Command } from 'effect/ui'
@@ -143,15 +141,18 @@ export const SaveLocalPrefs = Command.make(
     args: { prefs: LocalPrefs },
   },
   ({ prefs }) =>
-    Effect.gen(function* savePrefs() {
-      const store = yield* KeyValueStore.KeyValueStore
-      const encoded = yield* Schema.encodeEffect(LocalPrefsJsonString)(prefs)
-      yield* store.set(PREFS_STORAGE_KEY, encoded)
-      return Message.CompletedSideEffect()
-    }).pipe(
-      Effect.catch(() => Effect.succeed(Message.CompletedSideEffect())),
-      Effect.provide(BrowserKeyValueStore.layerLocalStorage)
+    Schema.encodeEffect(LocalPrefsJsonString)(prefs).pipe(
+      Effect.flatMap((encoded) => Effect.try(() => localStorage.setItem(PREFS_STORAGE_KEY, encoded))),
+      Effect.ignore,
+      Effect.as(Message.CompletedSideEffect())
     )
+)
+
+export const ScrollToTop = Command.make('ScrollToTop', {}, () =>
+  Effect.sync(() => {
+    window.scrollTo(0, 0)
+    return Message.CompletedSideEffect()
+  })
 )
 
 export const saveLocalPrefsCommand = (model: Model): Command.Command<Message> =>

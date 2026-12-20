@@ -1,8 +1,6 @@
 import { initialCardMarks, TOTAL_CELLS } from '@bingo/domain'
-import { BrowserKeyValueStore } from '@effect/platform-browser'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
-import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as Random from 'effect/Random'
 import * as Schema from 'effect/Schema'
 
@@ -20,61 +18,40 @@ export const Flags = Schema.Struct({
   maybeGame: Schema.Option(SharedGameState),
   maybePrefs: Schema.Option(LocalPrefs),
   authStatus: AuthStatus,
+  authUnavailable: Schema.optional(Schema.Boolean),
   initialPrintBaseSeed: Schema.Number,
 })
 export type Flags = typeof Flags.Type
 
-const DEFAULT_AUTH_STATUS: AuthStatus = {
-  callerAuthenticated: false,
-  viewerAuthenticated: true,
-  inviteRequired: false,
-}
-
-const loadAuthStatus: Effect.Effect<AuthStatus> = Effect.tryPromise({
-  try: () => fetch(roomUrl(AUTH_STATUS_URL)).then((res) => (res.ok ? res.text() : '')),
-  catch: () => 'network-error',
-}).pipe(
-  Effect.flatMap((text) =>
-    text.length === 0
-      ? Effect.succeed(DEFAULT_AUTH_STATUS)
-      : Schema.decodeEffect(AuthStatusJsonString)(text).pipe(Effect.catch(() => Effect.succeed(DEFAULT_AUTH_STATUS)))
+const loadAuthStatus = Effect.tryPromise(() => fetch(roomUrl(AUTH_STATUS_URL))).pipe(
+  Effect.filterOrFail(
+    (response) => response.ok,
+    () => 'status-unavailable'
   ),
-  Effect.catch(() => Effect.succeed(DEFAULT_AUTH_STATUS))
+  Effect.flatMap((response) => Effect.tryPromise(() => response.text())),
+  Effect.flatMap(Schema.decodeEffect(AuthStatusJsonString)),
+  Effect.option
 )
 
 const loadSharedGame = Effect.scoped(Effect.flatMap(gameClient(), (client) => client.readGame())).pipe(Effect.option)
 
+const loadPrefs = Effect.try(() => localStorage.getItem(PREFS_STORAGE_KEY)).pipe(
+  Effect.flatMap(Schema.decodeUnknownEffect(LocalPrefsJsonString)),
+  Effect.option
+)
+
 export const flags: Effect.Effect<Flags> = Effect.gen(function* loadFlags() {
   const initialPrintBaseSeed = yield* Random.nextIntBetween(1000, 999_999)
-  const store = yield* KeyValueStore.KeyValueStore
-  const maybeRawPrefs = Option.fromNullishOr(yield* store.get(PREFS_STORAGE_KEY))
-  const maybePrefs = yield* Option.match(maybeRawPrefs, {
-    onNone: () => Effect.succeed(Option.none<LocalPrefs>()),
-    onSome: (raw) =>
-      Schema.decodeEffect(LocalPrefsJsonString)(raw).pipe(
-        Effect.map((decoded) => Option.some(decoded)),
-        Effect.catch(() => Effect.succeed(Option.none<LocalPrefs>()))
-      ),
-  })
-  const authStatus = yield* loadAuthStatus
+  const maybePrefs = yield* loadPrefs
+  const status = yield* loadAuthStatus
+  const authStatus = Option.getOrElse(status, () => ({
+    callerAuthenticated: false,
+    viewerAuthenticated: false,
+    inviteRequired: true,
+  }))
   const maybeGame = authStatus.viewerAuthenticated ? yield* loadSharedGame : Option.none<SharedGameState>()
-  return {
-    maybeGame,
-    maybePrefs,
-    authStatus,
-    initialPrintBaseSeed,
-  }
-}).pipe(
-  Effect.catch(() =>
-    Effect.succeed({
-      maybeGame: Option.none<SharedGameState>(),
-      maybePrefs: Option.none<LocalPrefs>(),
-      authStatus: DEFAULT_AUTH_STATUS,
-      initialPrintBaseSeed: 202_611,
-    })
-  ),
-  Effect.provide(BrowserKeyValueStore.layerLocalStorage)
-)
+  return { maybeGame, maybePrefs, authStatus, initialPrintBaseSeed, authUnavailable: Option.isNone(status) }
+})
 
 export const init = (loadedFlags: Flags): Required<Transition> => {
   const fallbackMask = initialCardMarks()
@@ -127,7 +104,9 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
     inviteRequired: loadedFlags.authStatus.inviteRequired,
     pinInput: '',
     inviteInput: '',
-    authError: Option.none(),
+    authError: loadedFlags.authUnavailable
+      ? Option.some('Could not check your room. Reload the page or enter your code to try again.')
+      : Option.none(),
     authSubmitting: false,
   }
 
