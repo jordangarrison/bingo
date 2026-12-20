@@ -16,7 +16,15 @@ import { GameStore, defaultGameState, sanitizeGameState } from './store'
 
 const decodeGameJson = Schema.decodeUnknownOption(SharedGameStateJsonString)
 const decodeRow = (
-  row: { called_numbers?: unknown; pattern_id?: unknown; custom_pattern_mask?: unknown; revision?: unknown } | undefined
+  row:
+    | {
+        room_name?: unknown
+        called_numbers?: unknown
+        pattern_id?: unknown
+        custom_pattern_mask?: unknown
+        revision?: unknown
+      }
+    | undefined
 ) => {
   if (
     !row ||
@@ -27,12 +35,22 @@ const decodeRow = (
   ) {
     return defaultGameState()
   }
+  const name = typeof row.room_name === 'string' ? row.room_name : undefined
   const combined = `{"calledNumbers":${row.called_numbers},"patternId":${JSON.stringify(row.pattern_id)},"customPatternMask":${row.custom_pattern_mask},"revision":${row.revision}}`
-  return Option.match(decodeGameJson(combined), { onNone: defaultGameState, onSome: sanitizeGameState })
+  return Option.match(decodeGameJson(combined), {
+    onNone: defaultGameState,
+    onSome: (game) => sanitizeGameState({ ...game, roomName: name }),
+  })
 }
 
-const columns = 'called_numbers, pattern_id, custom_pattern_mask, revision'
+const columns = 'room_name, called_numbers, pattern_id, custom_pattern_mask, revision'
 const makeStorage = (db: DatabaseSync, table: 'game_state' | 'rooms') => {
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = 'room_name'`).get()) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN room_name TEXT`)
+  }
+  const rename = db.prepare(
+    `UPDATE ${table} SET room_name = ?, updated_at = CURRENT_TIMESTAMP, revision = revision + 1 WHERE id = ? RETURNING ${columns}`
+  )
   const select = db.prepare(`SELECT ${columns} FROM ${table} WHERE id = ?`)
   // Preserve numbers and advance the revision in the same SQLite statement.
   const update = db.prepare(`UPDATE ${table} SET
@@ -40,23 +58,25 @@ const makeStorage = (db: DatabaseSync, table: 'game_state' | 'rooms') => {
     pattern_id = ?, custom_pattern_mask = ?, updated_at = ?, revision = revision + 1
     WHERE id = ? RETURNING ${columns}`)
   return (id: string | number) =>
-    GameStore.make(
-      Effect.sync(() => decodeRow(select.get(id))).pipe(Effect.withSpan('bingo.store.read')),
-      (game, patternOnly) =>
-        Effect.gen(function* writeGame() {
-          const clean = sanitizeGameState(game)
-          const now = yield* Clock.currentTimeMillis
-          return decodeRow(
-            update.get(
-              patternOnly ? 1 : 0,
-              JSON.stringify(clean.calledNumbers),
-              clean.patternId,
-              JSON.stringify(clean.customPatternMask),
-              new Date(now).toISOString(),
-              id
-            )
+    GameStore.make(Effect.sync(() => decodeRow(select.get(id))).pipe(Effect.withSpan('bingo.store.read')), (change) =>
+      Effect.gen(function* writeGame() {
+        if ('name' in change) {
+          return decodeRow(rename.get(change.name, id))
+        }
+        const { game, patternOnly } = change
+        const clean = sanitizeGameState(game)
+        const now = yield* Clock.currentTimeMillis
+        return decodeRow(
+          update.get(
+            patternOnly ? 1 : 0,
+            JSON.stringify(clean.calledNumbers),
+            clean.patternId,
+            JSON.stringify(clean.customPatternMask),
+            new Date(now).toISOString(),
+            id
           )
-        }).pipe(Effect.withSpan('bingo.store.write'))
+        )
+      }).pipe(Effect.withSpan('bingo.store.write'))
     )
 }
 

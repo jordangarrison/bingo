@@ -53,10 +53,13 @@ const openServer = (path = ':memory:') => {
     const response = await request(`rooms${query}`, session, null)
     return { ...Schema.decodeUnknownSync(CreatedRoom)(await response.json()), caller: cookie(response) }
   }
-  const rpc = async (query: string, session: string, payload: unknown = null) => {
-    const response = await request(`rpc/${query}`, session, [
-      { _tag: 'Request', id: '0', tag: payload ? 'saveGame' : 'readGame', payload, headers: [] },
-    ])
+  const rpc = async (
+    query: string,
+    session: string,
+    payload: unknown = null,
+    tag = payload ? 'saveGame' : 'readGame'
+  ) => {
+    const response = await request(`rpc/${query}`, session, [{ _tag: 'Request', id: '0', tag, payload, headers: [] }])
     return response.json()
   }
   return { request, create, rpc, dispose: app.dispose }
@@ -120,6 +123,12 @@ describe('room boundaries', () => {
       { exit: { value: { revision: 1, calledNumbers: [4, 11] } } },
     ])
     await expect(app.rpc(query, family)).resolves.toMatchObject([{ exit: { cause: [{ error: 'InviteRequired' }] } }])
+    await expect(app.rpc('', family, { name: ' Family Night ' }, 'renameRoom')).resolves.toMatchObject([
+      { exit: { value: { roomName: 'Family Night', calledNumbers: [42] } } },
+    ])
+    await expect(app.rpc(query, room.caller, { name: 'Snow Day' }, 'renameRoom')).resolves.toMatchObject([
+      { exit: { value: { roomName: 'Snow Day', calledNumbers: [4, 11], revision: 2 } } },
+    ])
     await app.dispose()
     const { request, rpc } = openServer(path)
     expect(cookie(await request(`auth/caller${query}`, '', { pin: room.callerPin }))).toBe(room.caller)
@@ -127,19 +136,26 @@ describe('room boundaries', () => {
     await expect(rpc(query, viewer, { game })).resolves.toMatchObject([
       { exit: { cause: [{ error: 'CallerRequired' }] } },
     ])
+    await expect(rpc(query, viewer, { name: 'Oops' }, 'renameRoom')).resolves.toMatchObject([
+      { exit: { cause: [{ error: 'CallerRequired' }] } },
+    ])
+    await expect(rpc(query, room.caller, { name: '  ' }, 'renameRoom')).resolves.toMatchObject([
+      { exit: { cause: [{ error: 'InvalidRoomName' }] } },
+    ])
     const pattern = { ...defaultGameState(), patternId: 'tree' }
-    const expected = { ...pattern, calledNumbers: [4, 11], revision: 2 }
+    const expected = { ...pattern, roomName: 'Snow Day', calledNumbers: [4, 11], revision: 3 }
     await expect(rpc(query, room.caller, { game: pattern, patternOnly: true })).resolves.toMatchObject([
       { exit: { value: expected } },
     ])
     await expect(rpc(query, viewer)).resolves.toMatchObject([{ exit: { value: expected } }])
     await expect(rpc('', family)).resolves.toMatchObject([
-      { exit: { value: { patternId: 'tree', calledNumbers: [42], revision: 0 } } },
+      { exit: { value: { roomName: 'Family Night', patternId: 'tree', calledNumbers: [42], revision: 1 } } },
     ])
     const events = await request(`events${query}`, viewer)
     const reader = events.body?.getReader()
     const initial = await reader?.read()
     await reader?.cancel()
+    expect(new TextDecoder().decode(initial?.value)).toContain('"roomName":"Snow Day"')
     expect(new TextDecoder().decode(initial?.value)).toContain('"calledNumbers":[4,11]')
   })
 })

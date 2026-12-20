@@ -69,6 +69,9 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
 
   const model: Model = {
     activeTab: 'live',
+    nameDraft: null,
+    nameError: null,
+    renaming: false,
     roomId: currentRoom(),
     createdRoom: Option.none(),
     creatingRoom: false,

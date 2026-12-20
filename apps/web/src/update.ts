@@ -10,6 +10,7 @@ import {
   DrawRandomBall,
   GeneratePrintSeed,
   LogoutCaller,
+  RenameRoom,
   ScrollToTop,
   persistSharedGameCommand,
   saveLocalPrefsCommand,
@@ -53,6 +54,27 @@ const reconcile = (model: Model, game: Model['syncedGame'], pendingWrites = mode
 
 export const update = (model: Model, message: Message): Transition =>
   Message.match(message, {
+    ChangedRoomName: ({ value }) => ({ model: { ...model, nameDraft: value, nameError: null } }),
+    SubmittedRoomName: () => {
+      const name = model.nameDraft?.trim()
+      if (!model.callerAuthenticated || model.renaming || !name || name === model.syncedGame.roomName) {
+        return { model }
+      }
+      return { model: { ...model, renaming: true, nameError: null }, commands: [RenameRoom.make({ name })] }
+    },
+    RoomRenamed: ({ game }) => ({ model: { ...reconcile(model, game), renaming: false, nameDraft: null } }),
+    RenameFailed: ({ locked }) => ({
+      model: locked
+        ? {
+            ...model,
+            callerAuthenticated: false,
+            createdRoom: Option.none(),
+            renaming: false,
+            nameDraft: null,
+            authError: Option.some('Enter the Caller PIN to rename this room.'),
+          }
+        : { ...model, renaming: false, nameError: 'Could not save the room name. Please try again.' },
+    }),
     ClickedCreateRoom: () => {
       if (!model.callerAuthenticated || model.creatingRoom || Option.isSome(model.createdRoom)) {
         return { model }
@@ -160,6 +182,8 @@ export const update = (model: Model, message: Message): Transition =>
 
     ClickedLockCaller: () => ({
       model: modifyFields(model, {
+        nameDraft: () => null,
+        nameError: () => null,
         createdRoom: () => Option.none(),
         callerAuthenticated: () => false,
         confirmingNewGame: () => false,
@@ -188,6 +212,8 @@ export const update = (model: Model, message: Message): Transition =>
 
     RejectedCallerWrite: () => ({
       model: modifyFields(reconcile(model, model.syncedGame, Array.drop(model.pendingWrites, 1)), {
+        nameDraft: () => null,
+        nameError: () => null,
         createdRoom: () => Option.none(),
         creatingRoom: () => false,
         callerAuthenticated: () => false,

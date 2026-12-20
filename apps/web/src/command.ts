@@ -34,6 +34,15 @@ const readAuthError = (bodyText: string, fallback: string): string =>
     onSome: (parsed) => parsed.error,
   })
 
+export const RenameRoom = Command.make('RenameRoom', { args: { name: Schema.String } }, ({ name }) =>
+  Effect.scoped(Effect.flatMap(gameClient(), (client) => client.renameRoom({ name }))).pipe(
+    Effect.match({
+      onSuccess: (game) => Message.RoomRenamed({ game }),
+      onFailure: (failure) => Message.RenameFailed({ locked: failure === 'CallerRequired' }),
+    })
+  )
+)
+
 export const PersistSharedGame = Command.make(
   'PersistSharedGame',
   {

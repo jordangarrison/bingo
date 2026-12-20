@@ -5,6 +5,10 @@ import { UiSchema } from 'effect/ui'
 import { ActiveTab, AuthStatus, PrintCount, SharedGameState, ThemeId } from './model'
 
 export const Message = UiSchema.TaggedEnum({
+  ChangedRoomName: { value: Schema.String },
+  SubmittedRoomName: {},
+  RoomRenamed: { game: SharedGameState },
+  RenameFailed: { locked: Schema.Boolean },
   ClickedCreateRoom: {},
   RoomCreated: { room: CreatedRoom },
   RoomCreationFailed: { reason: Schema.String },

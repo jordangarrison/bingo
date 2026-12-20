@@ -17,6 +17,19 @@ const makeInitialModel = (callerAuthenticated = true) =>
   }).model
 
 describe('bingo update state machine', () => {
+  it('keeps pending calls when the caller renames a room', () => {
+    const draft = { ...makeInitialModel(), nameDraft: 'Snow Day' }
+    expect(update({ ...draft, callerAuthenticated: false }, Message.SubmittedRoomName()).commands).toBeUndefined()
+    const called = update(draft, Message.DrewBall({ number: 14 })).model
+    const saving = update(called, Message.SubmittedRoomName())
+    expect(saving.commands).toHaveLength(1)
+    const game = { ...draft.syncedGame, roomName: 'Snow Day', revision: 1 }
+    const renamed = update(saving.model, Message.RoomRenamed({ game })).model
+    expect(renamed.calledNumbers).toEqual([14])
+    expect(renamed.pendingWrites).toEqual(['board'])
+    expect(renamed.syncedGame.roomName).toBe('Snow Day')
+  })
+
   it('blocks caller mutations until caller PIN is unlocked', () => {
     const locked = makeInitialModel(false)
     expect(update(locked, Message.DrewBall({ number: 14 })).model.calledNumbers).toEqual([])

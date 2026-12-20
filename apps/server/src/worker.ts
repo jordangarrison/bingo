@@ -54,14 +54,19 @@ export class BingoRoom {
         const credentials = kv.get<CreatedRoom>('credentials')
         const family = ctx.id.equals(env.ROOM.idFromName(familyName))
         const auth = yield* AuthService.forRoom(credentials)
-        const store = yield* GameStore.make(Effect.sync(read), (game, patternOnly) =>
+        const store = yield* GameStore.make(Effect.sync(read), (change) =>
           Effect.sync(() => {
             const current = read()
-            const clean = sanitizeGameState({
-              ...game,
-              calledNumbers: patternOnly ? current.calledNumbers : game.calledNumbers,
-              revision: current.revision + 1,
-            })
+            const revision = current.revision + 1
+            const clean =
+              'name' in change
+                ? { ...current, roomName: change.name, revision }
+                : sanitizeGameState({
+                    ...change.game,
+                    roomName: current.roomName,
+                    calledNumbers: change.patternOnly ? current.calledNumbers : change.game.calledNumbers,
+                    revision,
+                  })
             kv.put('game', clean)
             return clean
           })

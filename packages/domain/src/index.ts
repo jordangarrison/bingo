@@ -351,7 +351,9 @@ export type CreatedRoom = typeof CreatedRoom.Type
 export const JoinedRoom = Schema.Struct({ ...AuthStatus.fields, roomId: Schema.String })
 export type JoinedRoom = typeof JoinedRoom.Type
 
+export const MAX_ROOM_NAME_LENGTH = 48
 export const SharedGameState = Schema.Struct({
+  roomName: Schema.optional(Schema.String),
   revision: Schema.optional(Schema.Number),
   calledNumbers: Schema.Array(Schema.Number),
   patternId: GamePatternId,

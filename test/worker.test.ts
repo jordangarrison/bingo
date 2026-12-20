@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { CreatedRoom } from '@bingo/domain'
+import { CreatedRoom, initialCardMarks } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { unstable_dev as startWorker } from 'wrangler'
@@ -50,6 +50,28 @@ describe('Worker invites', () => {
     await expect(status.json()).resolves.toMatchObject({ viewerAuthenticated: true, callerAuthenticated: false })
     const family = await worker.fetch('/api/auth/status', { headers: { cookie } })
     await expect(family.json()).resolves.toMatchObject({ viewerAuthenticated: false })
+
+    const caller = created.headers.get('set-cookie')?.split(';')[0] ?? ''
+    const rpc = async (session: string, tag: string, payload: unknown) => {
+      const response = await worker.fetch(`/api/rpc?room=${room.roomId}`, {
+        method: 'POST',
+        headers: { cookie: session, 'content-type': 'application/json' },
+        body: JSON.stringify([{ _tag: 'Request', id: '0', tag, payload, headers: [] }]),
+      })
+      return response.json()
+    }
+    const game = { calledNumbers: [27], patternId: 'tree', customPatternMask: initialCardMarks() }
+    await rpc(caller, 'saveGame', { game })
+    await expect(rpc(cookie, 'renameRoom', { name: 'Viewer' })).resolves.toMatchObject([
+      { exit: { cause: [{ error: 'CallerRequired' }] } },
+    ])
+    await expect(rpc(caller, 'renameRoom', { name: '  Snow Day  ' })).resolves.toMatchObject([
+      { exit: { value: { ...game, roomName: 'Snow Day', revision: 2 } } },
+    ])
+    await rpc(caller, 'saveGame', { game: { ...game, roomName: 'Stale', calledNumbers: [27, 33] } })
+    await expect(rpc(cookie, 'readGame', null)).resolves.toMatchObject([
+      { exit: { value: { roomName: 'Snow Day', calledNumbers: [27, 33], revision: 3 } } },
+    ])
 
     const invalid = await navigate('/?join=invalid')
     expect(invalid.status).toBe(302)

@@ -39,6 +39,7 @@ export const sanitizeGameState = (incoming: SharedGameState): SharedGameState =>
     incoming.customPatternMask.length === TOTAL_CELLS ? incoming.customPatternMask : initialCardMarks()
 
   return {
+    roomName: incoming.roomName,
     revision: incoming.revision,
     calledNumbers: validNumbers,
     patternId: incoming.patternId,
@@ -53,7 +54,9 @@ const keepaliveChunk = encoder.encode(': keepalive\n\n')
 
 export interface GameStoreShape {
   readonly read: Effect.Effect<SharedGameState>
-  readonly write: (incoming: SharedGameState, patternOnly?: boolean) => Effect.Effect<SharedGameState>
+  readonly write: (
+    change: { readonly game: SharedGameState; readonly patternOnly?: boolean | undefined } | { readonly name: string }
+  ) => Effect.Effect<SharedGameState>
   readonly eventStream: Effect.Effect<Stream.Stream<Uint8Array>, TooManyListenersError>
 }
 
@@ -66,8 +69,8 @@ export class GameStore extends Context.Service<GameStore, GameStoreShape>()('bin
       const pubsub = yield* PubSub.unbounded<SharedGameState>()
       const activeListeners = yield* Ref.make(0)
 
-      const write: GameStoreShape['write'] = (game, patternOnly) =>
-        persist(game, patternOnly).pipe(Effect.tap((clean) => PubSub.publish(pubsub, clean)))
+      const write: GameStoreShape['write'] = (change) =>
+        persist(change).pipe(Effect.tap((clean) => PubSub.publish(pubsub, clean)))
       const eventStream: Effect.Effect<Stream.Stream<Uint8Array>, TooManyListenersError> = Effect.gen(
         function* makeEventStream() {
           const currentCount = yield* Ref.get(activeListeners)
