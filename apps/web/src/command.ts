@@ -1,3 +1,4 @@
+import { spokenBall } from '@bingo/domain'
 import { BrowserKeyValueStore } from '@effect/platform-browser'
 import * as Array from 'effect/Array'
 import * as Effect from 'effect/Effect'
@@ -5,9 +6,8 @@ import * as Option from 'effect/Option'
 import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as Random from 'effect/Random'
 import * as Schema from 'effect/Schema'
-import { Command } from 'foldkit'
+import { Command } from 'effect/ui'
 
-import { spokenBall } from './domain/bingo'
 import { Message } from './message'
 import type { Model } from './model'
 import {
@@ -15,14 +15,14 @@ import {
   LocalPrefs,
   LocalPrefsJsonString,
   SharedGameState,
-  SharedGameStateJsonString,
   ThemeId,
   toLocalPrefs,
   toSharedGameState,
 } from './model'
+import { gameClient } from './rpc'
 
-export const PREFS_STORAGE_KEY = 'thanksgiving-bingo-prefs-v2'
-export const GAME_API_URL = '/api/game'
+export const PREFS_STORAGE_KEY = 'arrington-christmas-prefs-v1'
+
 export const AUTH_STATUS_URL = '/api/auth/status'
 
 const AuthErrorBody = Schema.fromJsonString(Schema.Struct({ error: Schema.String }))
@@ -35,35 +35,33 @@ const readAuthError = (bodyText: string, fallback: string): string =>
     onSome: (parsed) => parsed.error,
   })
 
-export const PersistSharedGame = Command.define('PersistSharedGame', {
-  args: { game: SharedGameState },
-  messages: [Message.CompletedSideEffect, Message.RejectedCallerWrite],
-  execute: ({ game }) =>
-    Effect.gen(function* persistGame() {
-      const body = yield* Schema.encodeEffect(SharedGameStateJsonString)(game)
-      const response = yield* Effect.tryPromise({
-        try: () =>
-          fetch(GAME_API_URL, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body,
-          }),
-        catch: () => 'network-error',
+export const PersistSharedGame = Command.make(
+  'PersistSharedGame',
+  {
+    args: { game: SharedGameState },
+    mode: 'queue',
+  },
+  ({ game }) =>
+    Effect.scoped(Effect.flatMap(gameClient(), (client) => client.saveGame({ game }))).pipe(
+      Effect.match({
+        onSuccess: () => Message.CompletedSideEffect(),
+        onFailure: (failure) =>
+          failure === 'CallerRequired'
+            ? Message.RejectedCallerWrite()
+            : Message.ChangedSyncConnection({ connected: false }),
       })
-      if (response.status === 401) {
-        return Message.RejectedCallerWrite()
-      }
-      return Message.CompletedSideEffect()
-    }).pipe(Effect.catch(() => Effect.succeed(Message.CompletedSideEffect()))),
-})
+    )
+)
 
 export const persistSharedGameCommand = (model: Model): Command.Command<Message> =>
-  PersistSharedGame({ game: toSharedGameState(model) })
+  PersistSharedGame.make({ game: toSharedGameState(model) })
 
-export const SubmitCallerPin = Command.define('SubmitCallerPin', {
-  args: { pin: Schema.String },
-  messages: [Message.SucceededAuth, Message.FailedAuth],
-  execute: ({ pin }) =>
+export const SubmitCallerPin = Command.make(
+  'SubmitCallerPin',
+  {
+    args: { pin: Schema.String },
+  },
+  ({ pin }) =>
     Effect.gen(function* submitPin() {
       const body = yield* Schema.encodeEffect(PinPayload)({ pin })
       const response = yield* Effect.tryPromise({
@@ -84,13 +82,15 @@ export const SubmitCallerPin = Command.define('SubmitCallerPin', {
       }
       const status = yield* Schema.decodeEffect(AuthStatusJsonString)(text)
       return Message.SucceededAuth({ status })
-    }).pipe(Effect.catch(() => Effect.succeed(Message.FailedAuth({ error: 'Could not verify PIN.' })))),
-})
+    }).pipe(Effect.catch(() => Effect.succeed(Message.FailedAuth({ error: 'Could not verify PIN.' }))))
+)
 
-export const SubmitInviteCode = Command.define('SubmitInviteCode', {
-  args: { code: Schema.String },
-  messages: [Message.SucceededAuth, Message.FailedAuth],
-  execute: ({ code }) =>
+export const SubmitInviteCode = Command.make(
+  'SubmitInviteCode',
+  {
+    args: { code: Schema.String },
+  },
+  ({ code }) =>
     Effect.gen(function* submitInvite() {
       const body = yield* Schema.encodeEffect(InvitePayload)({ code })
       const response = yield* Effect.tryPromise({
@@ -111,13 +111,15 @@ export const SubmitInviteCode = Command.define('SubmitInviteCode', {
       }
       const status = yield* Schema.decodeEffect(AuthStatusJsonString)(text)
       return Message.SucceededAuth({ status })
-    }).pipe(Effect.catch(() => Effect.succeed(Message.FailedAuth({ error: 'Could not verify room code.' })))),
-})
+    }).pipe(Effect.catch(() => Effect.succeed(Message.FailedAuth({ error: 'Could not verify room code.' }))))
+)
 
-export const LogoutCaller = Command.define('LogoutCaller', {
-  args: {},
-  messages: [Message.SucceededAuth, Message.CompletedSideEffect],
-  execute: () =>
+export const LogoutCaller = Command.make(
+  'LogoutCaller',
+  {
+    args: {},
+  },
+  () =>
     Effect.gen(function* logoutCaller() {
       const response = yield* Effect.tryPromise({
         try: () => fetch('/api/auth/logout', { method: 'POST' }),
@@ -129,13 +131,15 @@ export const LogoutCaller = Command.define('LogoutCaller', {
       })
       const status = yield* Schema.decodeEffect(AuthStatusJsonString)(text)
       return Message.SucceededAuth({ status })
-    }).pipe(Effect.catch(() => Effect.succeed(Message.CompletedSideEffect()))),
-})
+    }).pipe(Effect.catch(() => Effect.succeed(Message.CompletedSideEffect())))
+)
 
-export const SaveLocalPrefs = Command.define('SaveLocalPrefs', {
-  args: { prefs: LocalPrefs },
-  messages: [Message.CompletedSideEffect],
-  execute: ({ prefs }) =>
+export const SaveLocalPrefs = Command.make(
+  'SaveLocalPrefs',
+  {
+    args: { prefs: LocalPrefs },
+  },
+  ({ prefs }) =>
     Effect.gen(function* savePrefs() {
       const store = yield* KeyValueStore.KeyValueStore
       const encoded = yield* Schema.encodeEffect(LocalPrefsJsonString)(prefs)
@@ -144,28 +148,32 @@ export const SaveLocalPrefs = Command.define('SaveLocalPrefs', {
     }).pipe(
       Effect.catch(() => Effect.succeed(Message.CompletedSideEffect())),
       Effect.provide(BrowserKeyValueStore.layerLocalStorage)
-    ),
-})
+    )
+)
 
 export const saveLocalPrefsCommand = (model: Model): Command.Command<Message> =>
-  SaveLocalPrefs({ prefs: toLocalPrefs(model) })
+  SaveLocalPrefs.make({ prefs: toLocalPrefs(model) })
 
-export const ApplyTheme = Command.define('ApplyTheme', {
-  args: { theme: ThemeId },
-  messages: [Message.CompletedSideEffect],
-  execute: ({ theme }) =>
+export const ApplyTheme = Command.make(
+  'ApplyTheme',
+  {
+    args: { theme: ThemeId },
+  },
+  ({ theme }) =>
     Effect.sync(() => {
       if (typeof document !== 'undefined') {
         document.documentElement.dataset.theme = theme
       }
       return Message.CompletedSideEffect()
-    }),
-})
+    })
+)
 
-export const DrawRandomBall = Command.define('DrawRandomBall', {
-  args: { pool: Schema.Array(Schema.Number) },
-  messages: [Message.DrewBall, Message.CompletedSideEffect],
-  execute: ({ pool }) =>
+export const DrawRandomBall = Command.make(
+  'DrawRandomBall',
+  {
+    args: { pool: Schema.Array(Schema.Number) },
+  },
+  ({ pool }) =>
     Effect.gen(function* drawRandomBall() {
       if (pool.length === 0) {
         return Message.CompletedSideEffect()
@@ -175,20 +183,23 @@ export const DrawRandomBall = Command.define('DrawRandomBall', {
         onNone: () => Message.CompletedSideEffect(),
         onSome: (number) => Message.DrewBall({ number }),
       })
-    }),
-})
+    })
+)
 
-export const GeneratePrintSeed = Command.define('GeneratePrintSeed', {
-  args: {},
-  messages: [Message.GeneratedPrintBaseSeed],
-  execute: () =>
-    Random.nextIntBetween(1000, 999_999).pipe(Effect.map((seed) => Message.GeneratedPrintBaseSeed({ seed }))),
-})
+export const GeneratePrintSeed = Command.make(
+  'GeneratePrintSeed',
+  {
+    args: {},
+  },
+  () => Random.nextIntBetween(1000, 999_999).pipe(Effect.map((seed) => Message.GeneratedPrintBaseSeed({ seed })))
+)
 
-export const AnnounceBall = Command.define('AnnounceBall', {
-  args: { number: Schema.Number },
-  messages: [Message.CompletedSideEffect],
-  execute: ({ number }) =>
+export const AnnounceBall = Command.make(
+  'AnnounceBall',
+  {
+    args: { number: Schema.Number },
+  },
+  ({ number }) =>
     Effect.sync(() => {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel()
@@ -197,17 +208,19 @@ export const AnnounceBall = Command.define('AnnounceBall', {
         window.speechSynthesis.speak(utterance)
       }
       return Message.CompletedSideEffect()
-    }),
-})
+    })
+)
 
-export const TriggerPrint = Command.define('TriggerPrint', {
-  args: {},
-  messages: [Message.CompletedSideEffect],
-  execute: () =>
+export const TriggerPrint = Command.make(
+  'TriggerPrint',
+  {
+    args: {},
+  },
+  () =>
     Effect.sync(() => {
       if (typeof window !== 'undefined') {
         window.print()
       }
       return Message.CompletedSideEffect()
-    }),
-})
+    })
+)

@@ -1,10 +1,10 @@
+import { GamePatternId } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
-import { defineMessageUnion } from 'foldkit/message'
+import { UiSchema } from 'effect/ui'
 
-import { GamePatternId } from './domain/bingo'
 import { ActiveTab, AuthStatus, PrintCount, SharedGameState, ThemeId } from './model'
 
-export const Message = defineMessageUnion({
+export const Message = UiSchema.TaggedEnum({
   SelectedTab: { tab: ActiveTab },
   SelectedTheme: { theme: ThemeId },
   ToggledShowCalledOnly: {},

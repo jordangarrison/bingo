@@ -1,42 +1,41 @@
-# Thanksgiving Bingo
+# Arrington Christmas Bingo
 
-A mobile-first 75-ball Bingo caller and live call board built with **Effect 4**, **Foldkit**, **Tailwind CSS 4**, and **Node 24 built-in SQLite** (`node:sqlite`).
+One person opens **Caller**, enters the PIN and draws balls or marks numbers from a physical cage. Everyone else follows the **Live board** from a phone or TV. **Print cards** makes shuffled paper cards in batches of 2 to 12.
 
-Designed for family gatherings using physical Bingo cards: one person runs the **Caller** controls (drawing balls or tapping numbers from a physical cage), while everyone else follows the read-only **Live board** on their phones or a TV over live Server-Sent Events (SSE).
+Christmas Eve is the default theme. Snow Day and the four original themes are available on each device. Choose Christmas Tree or Wrapped Gift in the caller’s pattern panel, or tap the grid to draw a custom pattern.
 
-## Features
+## Deploy to Cloudflare
 
-- **Live board (read-only):** Big current ball display, last 5 calls, round pattern preview, **All 1–75 / Called only** toggle, and a mobile-first 5-column `B-I-N-G-O` layout.
-- **Caller controls (PIN-protected):** Draw random balls (`Effect/Random`), tap any number on the 1–75 board manually, undo, optional browser voice callout, round pattern presets + tap-to-edit custom patterns, and new-game confirmation.
-- **4 color schemes:** Pine Felt, Parchment, High Contrast, and Hearth (saved per device).
-- **Print cards:** Optional 2-up printable card sheet generator.
-- **Zero-dependency production server:** Single Node 24 binary (`bin/bingo-server`) backed by SQLite with signed `HttpOnly` cookie auth and optional room invite code (`BINGO_INVITE_CODE` + `/?join=<code>`).
+The game runs on a Worker with static assets and one SQLite-backed Durable Object. The object stores the round and broadcasts calls to viewers. It starts with an empty board on first deployment. The Node server and its database can stay offline.
 
-## Development
+1. Run `nix develop` and `pnpm install --frozen-lockfile`.
+2. Run `pnpm exec alchemy profile edit --profile default --add Cloudflare` and connect the account that will own the game.
+3. Set the variables below in your shell or a private environment file. Alchemy reads `.env` by default. To use the private deployment file outside this repository, run `set -a; source "$HOME/.config/arrington-bingo/prod.env"; set +a` in your deployment shell. Keep secrets out of Git.
+4. Run `pnpm run plan` to review the production stack, then `pnpm run deploy`. Share the Worker URL from the stack output.
 
-```sh
-nix develop
-pnpm install
-pnpm run dev
-```
+| Variable | Purpose |
+| --- | --- |
+| `BINGO_CALLER_PIN` | Required for Cloudflare. Give this only to the caller. |
+| `BINGO_SESSION_SECRET` | Required for Cloudflare. Generate once with `openssl rand -hex 32`. Reuse it across deploys. Changing it signs everyone out. |
+| `BINGO_INVITE_CODE` | Required for production. Give viewers this room code. Local games without a code allow anyone with the URL to watch. |
 
-Run checks:
+Production routes `bingo.garrisonsbygrace.com/*` to the Worker. Keep the existing proxied DNS record. The Worker handles all requests on that hostname without contacting the home tunnel. To return traffic to the existing tunnel, set `BINGO_ENABLE_ROUTE=false` when planning and deploying. Other stages leave the hostname alone.
 
-```sh
-pnpm run typecheck
-pnpm run lint
-pnpm run format
-ast-grep scan src test
-pnpm run test
-```
+The production stage uses Alchemy’s Cloudflare state store. Keep the stage and room name stable to reuse the same resources. Use `pnpm run dev:worker` for a local Wrangler simulation with the same variables in a private `.dev.vars` file. Local state is separate from production. Use Alchemy for deployments.
 
-## Production / NixOS
+## Run on Node
 
-Build and run with Nix:
+With Node 24 and pnpm installed, run `pnpm run build` and `pnpm start`. Open http://127.0.0.1:4173. The server generates a PIN at startup if none is configured and stores the round in `bingo.db`. For frontend development, keep the server running and run `pnpm dev` in another terminal. Vite proxies API traffic to Node.
 
-```sh
-nix build .#bingo
-BINGO_CALLER_PIN=2468 ./result/bin/bingo-server
-```
+For Nix, run `nix build .#bingo` and `./result/bin/bingo-server`, or import `nixosModules.default` and enable `services.bingo`.
 
-Or import `nixosModules.default` in a NixOS flake and enable `services.bingo`.
+## Workspace
+
+- `apps/web` contains the Effect UI component, update logic, commands and live subscription.
+- `apps/server` shares PIN and invite handling, game RPC and server-sent events across Node and Cloudflare.
+- `packages/domain` contains the 75-ball rules, game schemas, patterns and card generator.
+- `packages/contracts` defines the typed Effect RPC procedures at `/api/rpc`.
+
+Run `pnpm run check` for type checking, lint, formatting, structural checks and tests.
+
+The workspace and RPC split follow [Backpine’s example](https://github.com/backpine/effect-worker-mono). The deployment uses the [rat-stack](https://github.com/joelhooks/rat-stack) approach to Alchemy and Cloudflare.

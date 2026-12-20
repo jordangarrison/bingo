@@ -1,7 +1,7 @@
 import * as Option from 'effect/Option'
 import { describe, expect, it } from 'vitest'
 
-import { init, Message, update } from '../src/main'
+import { init, Message, update } from '../apps/web/src/main'
 
 const makeInitialModel = (callerAuthenticated = true) =>
   init({
@@ -84,7 +84,7 @@ describe('bingo update state machine', () => {
 
   it('switches color schemes and toggles called-only filter', () => {
     const initial = makeInitialModel(false)
-    expect(initial.theme).toBe('felt')
+    expect(initial.theme).toBe('noel')
 
     const switched = update(initial, Message.SelectedTheme({ theme: 'high-contrast' }))
     expect(switched.model.theme).toBe('high-contrast')

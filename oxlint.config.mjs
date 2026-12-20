@@ -23,7 +23,7 @@ const effectProperties = [
   ...['runSync', 'runPromise', 'runFork'].map((property) => ({
     object: 'Effect',
     property,
-    message: 'Run Effects through Foldkit Runtime/Commands, not direct Effect.run* calls.',
+    message: 'Run Effects through Effect UI commands, not direct Effect.run* calls.',
   })),
   {
     object: 'Effect',
@@ -41,9 +41,10 @@ export default defineConfig({
   options: { typeAware: false },
   ignorePatterns: ['**/dist/**', '**/dist-server/**', '**/coverage/**'],
   overrides: [
+    {files:['alchemy.run.ts','apps/server/src/worker.ts'],rules:{'import/no-default-export':'off'}},
     { files: ['**/*'], env: cloudflare.env },
     {
-      files: ['src/server/**/*.ts'],
+      files: ['apps/server/**/*.ts'],
       rules: {
         'import/no-nodejs-modules': 'off',
       },

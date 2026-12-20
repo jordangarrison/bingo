@@ -3,7 +3,8 @@ language: tsx
 severity: error
 message: Use Effect Array combinators instead of imperative loops.
 files:
-  - src/**/*.ts
+  - apps/**/*.ts
+  - packages/**/*.ts
 rule:
   any:
     - kind: for_statement

@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "noEmit": true,
-    "strict": true,
+    "skipLibCheck": true,"strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
@@ -187,6 +187,6 @@
       }
     ]
   },
-  "include": ["src", "test"],
+  "include": ["apps", "packages", "test","alchemy.run.ts"],
   "exclude": ["node_modules", "dist"]
 }

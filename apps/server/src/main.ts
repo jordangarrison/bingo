@@ -11,7 +11,8 @@ import * as Option from 'effect/Option'
 import { AuthService } from './auth'
 import { ServerConfig } from './config'
 import { BingoRoutes } from './routes'
-import { GameStore } from './store'
+import { SQLiteLive } from './sqlite'
+import { StaticRoutes } from './static'
 import { TelemetryLive } from './telemetry'
 
 const StartupBanner = Layer.effectDiscard(
@@ -52,14 +53,10 @@ const HttpServerLive = Layer.unwrap(
   })
 )
 
-const ServicesLive = Layer.mergeAll(
-  TelemetryLive,
-  GameStore.layer,
-  AuthService.layer,
-  StartupBanner,
-  HttpServerLive
-).pipe(Layer.provideMerge(ServerConfig.layer))
+const ServicesLive = Layer.mergeAll(TelemetryLive, SQLiteLive, AuthService.layer, StartupBanner, HttpServerLive).pipe(
+  Layer.provideMerge(ServerConfig.layer)
+)
 
-const MainLayer = HttpRouter.serve(BingoRoutes).pipe(Layer.provide(ServicesLive))
+const MainLayer = HttpRouter.serve(Layer.merge(BingoRoutes, StaticRoutes)).pipe(Layer.provide(ServicesLive))
 
 NodeRuntime.runMain(Layer.launch(MainLayer))

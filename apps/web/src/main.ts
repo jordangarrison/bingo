@@ -1,25 +1,18 @@
+import { initialCardMarks, TOTAL_CELLS } from '@bingo/domain'
 import { BrowserKeyValueStore } from '@effect/platform-browser'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
 import * as KeyValueStore from 'effect/persistence/KeyValueStore'
 import * as Random from 'effect/Random'
 import * as Schema from 'effect/Schema'
-import type { Runtime } from 'foldkit'
 
-import { ApplyTheme, AUTH_STATUS_URL, GAME_API_URL, PREFS_STORAGE_KEY } from './command'
-import { initialCardMarks, TOTAL_CELLS } from './domain/bingo'
+import { ApplyTheme, AUTH_STATUS_URL, PREFS_STORAGE_KEY } from './command'
 import { Message } from './message'
-import {
-  AuthStatus,
-  AuthStatusJsonString,
-  LocalPrefs,
-  LocalPrefsJsonString,
-  Model,
-  SharedGameState,
-  SharedGameStateJsonString,
-} from './model'
+import { AuthStatus, AuthStatusJsonString, LocalPrefs, LocalPrefsJsonString, Model, SharedGameState } from './model'
+import { gameClient } from './rpc'
 import { subscriptions } from './subscription'
 import { update } from './update'
+import type { Transition } from './update'
 import { view } from './view'
 
 export const Flags = Schema.Struct({
@@ -48,20 +41,7 @@ const loadAuthStatus: Effect.Effect<AuthStatus> = Effect.tryPromise({
   Effect.catch(() => Effect.succeed(DEFAULT_AUTH_STATUS))
 )
 
-const loadSharedGame: Effect.Effect<Option.Option<SharedGameState>> = Effect.tryPromise({
-  try: () => fetch(GAME_API_URL).then((res) => (res.ok ? res.text() : '')),
-  catch: () => 'network-error',
-}).pipe(
-  Effect.flatMap((text) =>
-    text.length === 0
-      ? Effect.succeed(Option.none<SharedGameState>())
-      : Schema.decodeEffect(SharedGameStateJsonString)(text).pipe(
-          Effect.map((decoded) => Option.some(decoded)),
-          Effect.catch(() => Effect.succeed(Option.none<SharedGameState>()))
-        )
-  ),
-  Effect.catch(() => Effect.succeed(Option.none<SharedGameState>()))
-)
+const loadSharedGame = Effect.scoped(Effect.flatMap(gameClient(), (client) => client.readGame())).pipe(Effect.option)
 
 export const flags: Effect.Effect<Flags> = Effect.gen(function* loadFlags() {
   const initialPrintBaseSeed = yield* Random.nextIntBetween(1000, 999_999)
@@ -95,11 +75,11 @@ export const flags: Effect.Effect<Flags> = Effect.gen(function* loadFlags() {
   Effect.provide(BrowserKeyValueStore.layerLocalStorage)
 )
 
-export const init: Runtime.ApplicationInit<Model, Message, Flags> = (loadedFlags) => {
+export const init = (loadedFlags: Flags): Required<Transition> => {
   const fallbackMask = initialCardMarks()
 
   const theme = Option.match(loadedFlags.maybePrefs, {
-    onNone: () => 'felt' as const,
+    onNone: () => 'noel' as const,
     onSome: (prefs) => prefs.theme,
   })
 
@@ -147,7 +127,7 @@ export const init: Runtime.ApplicationInit<Model, Message, Flags> = (loadedFlags
 
   return {
     model,
-    commands: [ApplyTheme({ theme })],
+    commands: [ApplyTheme.make({ theme })],
   }
 }
 

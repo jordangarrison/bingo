@@ -3,7 +3,7 @@ import * as Option from 'effect/Option'
 import * as Queue from 'effect/Queue'
 import * as Schema from 'effect/Schema'
 import * as Stream from 'effect/Stream'
-import { Subscription } from 'foldkit'
+import { Subscription } from 'effect/ui'
 
 import { Message } from './message'
 import type { Model } from './model'
@@ -41,12 +41,5 @@ const gameEventsStream: Stream.Stream<Message> = Stream.callback<Message>((queue
   )
 )
 
-export const subscriptions = Subscription.make<Model, Message>()((entry) => ({
-  liveGameEvents: entry(
-    { viewerAuthenticated: Schema.Boolean },
-    {
-      modelToDependencies: (model) => ({ viewerAuthenticated: model.viewerAuthenticated }),
-      dependenciesToStream: ({ viewerAuthenticated }) => (viewerAuthenticated ? gameEventsStream : Stream.empty),
-    }
-  ),
-}))
+export const subscriptions = (model: Model): readonly Subscription.Subscription<Message>[] =>
+  model.viewerAuthenticated ? [Subscription.make('liveGameEvents', gameEventsStream)] : []

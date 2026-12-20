@@ -19,6 +19,8 @@ export const ALL_NUMBERS: readonly number[] = Array.makeBy(MAX_BINGO_NUMBER, (in
 
 export const GamePatternId = Schema.Literals([
   'free-play',
+  'tree',
+  'gift',
   'any-line',
   'four-corners',
   'x-pattern',
@@ -50,6 +52,18 @@ export const GAME_PATTERNS: readonly GamePatternPreset[] = [
     label: 'Open Tracker',
     summary: 'Track any house-rule game without a fixed shape.',
     cells: makeMask((row, col) => row === 2 && col === 2),
+  },
+  {
+    id: 'tree',
+    label: 'Christmas Tree',
+    summary: 'Cover the tree from the star to the trunk.',
+    cells: makeMask((row, col) => col === 2 || row === 3 || ((row === 1 || row === 2) && Math.abs(col - 2) === 1)),
+  },
+  {
+    id: 'gift',
+    label: 'Wrapped Gift',
+    summary: 'Cover the outside edge and both center ribbons.',
+    cells: makeMask((row, col) => row % 2 === 0 || col % 2 === 0),
   },
   {
     id: 'any-line',
@@ -285,3 +299,21 @@ export const markedSquareCount = (marks: readonly boolean[]): number =>
 
 export const printCardSeeds = (baseSeed: number, count: number): readonly number[] =>
   Array.makeBy(count, (offset) => baseSeed + offset * 7919)
+
+export const AuthStatus = Schema.Struct({
+  callerAuthenticated: Schema.Boolean,
+  viewerAuthenticated: Schema.Boolean,
+  inviteRequired: Schema.Boolean,
+})
+export type AuthStatus = typeof AuthStatus.Type
+
+export const AuthStatusJsonString = Schema.fromJsonString(AuthStatus)
+
+export const SharedGameState = Schema.Struct({
+  calledNumbers: Schema.Array(Schema.Number),
+  patternId: GamePatternId,
+  customPatternMask: Schema.Array(Schema.Boolean),
+})
+export type SharedGameState = typeof SharedGameState.Type
+
+export const SharedGameStateJsonString = Schema.fromJsonString(SharedGameState)

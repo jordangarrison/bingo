@@ -1,7 +1,8 @@
+import { patternMaskFor, remainingNumbers, toggleMaskCell, TOTAL_CELLS } from '@bingo/domain'
 import * as Array from 'effect/Array'
 import * as Option from 'effect/Option'
-import type { Update } from 'foldkit'
-import { modifyFields } from 'foldkit/struct'
+import { evolve as modifyFields } from 'effect/Struct'
+import type { Command } from 'effect/ui'
 
 import {
   AnnounceBall,
@@ -15,12 +16,16 @@ import {
   SubmitInviteCode,
   TriggerPrint,
 } from './command'
-import { patternMaskFor, remainingNumbers, toggleMaskCell, TOTAL_CELLS } from './domain/bingo'
 import { Message } from './message'
 import type { Model } from './model'
 
-export const update = (model: Model, message: Message): Update.Return<Model, Message> =>
-  Message.match<Update.Return<Model, Message>>(message, {
+export interface Transition {
+  model: Model
+  commands?: readonly Command.Command<Message>[]
+}
+
+export const update = (model: Model, message: Message): Transition =>
+  Message.match(message, {
     SelectedTab: ({ tab }) => ({
       model: modifyFields(model, {
         activeTab: () => tab,
@@ -33,7 +38,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
       const nextModel = modifyFields(model, { theme: () => theme })
       return {
         model: nextModel,
-        commands: [ApplyTheme({ theme }), saveLocalPrefsCommand(nextModel)],
+        commands: [ApplyTheme.make({ theme }), saveLocalPrefsCommand(nextModel)],
       }
     },
 
@@ -75,7 +80,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           authSubmitting: () => true,
           authError: () => Option.none(),
         }),
-        commands: [SubmitCallerPin({ pin: trimmed })],
+        commands: [SubmitCallerPin.make({ pin: trimmed })],
       }
     },
 
@@ -96,7 +101,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
           authSubmitting: () => true,
           authError: () => Option.none(),
         }),
-        commands: [SubmitInviteCode({ code: trimmed })],
+        commands: [SubmitInviteCode.make({ code: trimmed })],
       }
     },
 
@@ -105,7 +110,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         callerAuthenticated: () => false,
         confirmingNewGame: () => false,
       }),
-      commands: [LogoutCaller({})],
+      commands: [LogoutCaller.make({})],
     }),
 
     SucceededAuth: ({ status }) => ({
@@ -141,7 +146,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
       }
       return {
         model: modifyFields(model, { confirmingNewGame: () => false }),
-        commands: [DrawRandomBall({ pool })],
+        commands: [DrawRandomBall.make({ pool })],
       }
     },
 
@@ -154,7 +159,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
         confirmingNewGame: () => false,
       })
       const commands = model.voiceEnabled
-        ? [persistSharedGameCommand(nextModel), AnnounceBall({ number })]
+        ? [persistSharedGameCommand(nextModel), AnnounceBall.make({ number })]
         : [persistSharedGameCommand(nextModel)]
       return { model: nextModel, commands }
     },
@@ -171,7 +176,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
       })
       const commands =
         !alreadyCalled && model.voiceEnabled
-          ? [persistSharedGameCommand(nextModel), AnnounceBall({ number })]
+          ? [persistSharedGameCommand(nextModel), AnnounceBall.make({ number })]
           : [persistSharedGameCommand(nextModel)]
       return { model: nextModel, commands }
     },
@@ -226,7 +231,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
       const currentMask = patternMaskFor(model.patternId, model.customPatternMask)
       const nextMask = toggleMaskCell(currentMask, index)
       const nextModel = modifyFields(model, {
-        patternId: () => 'custom',
+        patternId: () => 'custom' as const,
         customPatternMask: () => nextMask,
       })
       return { model: nextModel, commands: [persistSharedGameCommand(nextModel)] }
@@ -244,7 +249,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
 
     ClickedShufflePrintCards: () => ({
       model,
-      commands: [GeneratePrintSeed({})],
+      commands: [GeneratePrintSeed.make({})],
     }),
 
     GeneratedPrintBaseSeed: ({ seed }) => {
@@ -254,7 +259,7 @@ export const update = (model: Model, message: Message): Update.Return<Model, Mes
 
     ClickedPrintSheet: () => ({
       model,
-      commands: [TriggerPrint({})],
+      commands: [TriggerPrint.make({})],
     }),
 
     CompletedSideEffect: () => ({ model }),

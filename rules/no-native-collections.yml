@@ -3,7 +3,8 @@ language: tsx
 severity: error
 message: Use Effect data structures or typed arrays instead of new Map / new Set.
 files:
-  - src/**/*.ts
+  - apps/**/*.ts
+  - packages/**/*.ts
 rule:
   any:
     - pattern: new Map($$$)
