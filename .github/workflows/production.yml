@@ -1,0 +1,66 @@
+name: Bingo production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bingo-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://bingo.garrisonsbygrace.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@f53f5227a9e83886ab598c617f3c170fab62f0d3 # v6
+        with:
+          version: 12.9.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm run build:client
+      - name: Skip superseded commits and old reruns
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$sha" = "$GITHUB_SHA" ]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy the production Worker
+        if: steps.head.outputs.current == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BINGO_CALLER_PIN: ${{ secrets.BINGO_CALLER_PIN }}
+          BINGO_INVITE_CODE: ${{ secrets.BINGO_INVITE_CODE }}
+          BINGO_SESSION_SECRET: ${{ secrets.BINGO_SESSION_SECRET }}
+        run: |
+          set -eu
+          : "${CLOUDFLARE_ACCOUNT_ID:?}" "${CLOUDFLARE_API_TOKEN:?}"
+          : "${BINGO_CALLER_PIN:?}" "${BINGO_INVITE_CODE:?}" "${BINGO_SESSION_SECRET:?}"
+          pnpm exec alchemy deploy --stage prod --yes --no-input
+
+      - name: Verify the public board and invite gate
+        if: steps.head.outputs.current == 'true'
+        run: |
+          origin=https://bingo.garrisonsbygrace.com
+          curl -fsS --retry 4 "$origin/" | grep -q 'Arrington Christmas Bingo'
+          curl -fsS --retry 4 "$origin/api/auth/status" |
+            jq -e '.inviteRequired == true and .viewerAuthenticated == false' > /dev/null

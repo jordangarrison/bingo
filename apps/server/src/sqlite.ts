@@ -1,0 +1,132 @@
+import { DatabaseSync } from 'node:sqlite'
+
+import { CreatedRoom, SharedGameStateJsonString } from '@bingo/domain'
+import * as Clock from 'effect/Clock'
+import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
+import * as Schema from 'effect/Schema'
+
+import { AuthService } from './auth'
+import { ServerConfig } from './config'
+import { Rooms } from './rooms'
+import type { Room } from './rooms'
+import { GameStore, defaultGameState, sanitizeGameState } from './store'
+
+const decodeGameJson = Schema.decodeUnknownOption(SharedGameStateJsonString)
+const decodeRow = (
+  row: { called_numbers?: unknown; pattern_id?: unknown; custom_pattern_mask?: unknown; revision?: unknown } | undefined
+) => {
+  if (
+    !row ||
+    typeof row.called_numbers !== 'string' ||
+    typeof row.pattern_id !== 'string' ||
+    typeof row.custom_pattern_mask !== 'string' ||
+    typeof row.revision !== 'number'
+  ) {
+    return defaultGameState()
+  }
+  const combined = `{"calledNumbers":${row.called_numbers},"patternId":${JSON.stringify(row.pattern_id)},"customPatternMask":${row.custom_pattern_mask},"revision":${row.revision}}`
+  return Option.match(decodeGameJson(combined), { onNone: defaultGameState, onSome: sanitizeGameState })
+}
+
+const columns = 'called_numbers, pattern_id, custom_pattern_mask, revision'
+const makeStorage = (db: DatabaseSync, table: 'game_state' | 'rooms') => {
+  const select = db.prepare(`SELECT ${columns} FROM ${table} WHERE id = ?`)
+  // Preserve numbers and advance the revision in the same SQLite statement.
+  const update = db.prepare(`UPDATE ${table} SET
+    called_numbers = CASE WHEN ? THEN called_numbers ELSE ? END,
+    pattern_id = ?, custom_pattern_mask = ?, updated_at = ?, revision = revision + 1
+    WHERE id = ? RETURNING ${columns}`)
+  return (id: string | number) =>
+    GameStore.make(
+      Effect.sync(() => decodeRow(select.get(id))).pipe(Effect.withSpan('bingo.store.read')),
+      (game, patternOnly) =>
+        Effect.gen(function* writeGame() {
+          const clean = sanitizeGameState(game)
+          const now = yield* Clock.currentTimeMillis
+          return decodeRow(
+            update.get(
+              patternOnly ? 1 : 0,
+              JSON.stringify(clean.calledNumbers),
+              clean.patternId,
+              JSON.stringify(clean.customPatternMask),
+              new Date(now).toISOString(),
+              id
+            )
+          )
+        }).pipe(Effect.withSpan('bingo.store.write'))
+    )
+}
+
+export const SQLiteLive = Layer.effect(
+  Rooms,
+  Effect.gen(function* openDatabase() {
+    const config = yield* ServerConfig
+    const db = yield* Effect.acquireRelease(
+      Effect.sync(() => new DatabaseSync(config.dbPath)),
+      (database) => Effect.sync(() => database.close())
+    )
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS game_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        called_numbers TEXT NOT NULL, pattern_id TEXT NOT NULL,
+        custom_pattern_mask TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS rooms (
+        id TEXT PRIMARY KEY, invite_code TEXT NOT NULL UNIQUE, caller_pin TEXT NOT NULL,
+        called_numbers TEXT NOT NULL, pattern_id TEXT NOT NULL,
+        custom_pattern_mask TEXT NOT NULL, updated_at TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 0
+      );
+    `)
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('game_state') WHERE name = 'revision'").get()) {
+      db.exec('ALTER TABLE game_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
+    }
+    const initial = defaultGameState()
+    const mask = JSON.stringify(initial.customPatternMask)
+    db.prepare(`INSERT OR IGNORE INTO game_state (id,called_numbers,pattern_id,custom_pattern_mask,updated_at)
+      VALUES(1,'[]',?,?,CURRENT_TIMESTAMP)`).run(initial.patternId, mask)
+    const insert =
+      db.prepare(`INSERT INTO rooms (id,invite_code,caller_pin,called_numbers,pattern_id,custom_pattern_mask,updated_at)
+      VALUES(?,?,?,'[]',?,?,CURRENT_TIMESTAMP)`)
+    const credentials = db.prepare(
+      'SELECT id AS roomId, invite_code AS inviteCode, caller_pin AS callerPin FROM rooms WHERE id = ?'
+    )
+    const family = { auth: yield* AuthService.make, store: yield* makeStorage(db, 'game_state')(1) }
+    const makeStore = makeStorage(db, 'rooms')
+    // Share a single listener bus and rate limiter per active room.
+    const active = MutableHashMap.empty<string, Effect.Effect<Room>>()
+    const find = (id: string) =>
+      Effect.gen(function* findRoom() {
+        if (id === '') {
+          return Option.some(family)
+        }
+        const existing = MutableHashMap.get(active, id)
+        if (Option.isSome(existing)) {
+          return Option.some(yield* existing.value)
+        }
+        const row = credentials.get(id)
+        if (!row) {
+          return Option.none<Room>()
+        }
+        const room = Schema.decodeUnknownSync(CreatedRoom)(row)
+        const load = yield* Effect.cached(
+          Effect.all({
+            auth: AuthService.forRoom(room).pipe(Effect.provideService(ServerConfig, config)),
+            store: makeStore(id),
+          })
+        )
+        MutableHashMap.set(active, id, load)
+        return Option.some(yield* load)
+      })
+    return {
+      find,
+      create: (room: CreatedRoom) =>
+        Effect.sync(() => {
+          insert.run(room.roomId, room.inviteCode, room.callerPin, initial.patternId, mask)
+        }),
+    }
+  })
+)

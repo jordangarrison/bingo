@@ -1,0 +1,11 @@
+{
+  "name": "@bingo/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@bingo/contracts": "workspace:*",
+    "@bingo/domain": "workspace:*",
+    "@effect/platform-node": "4.2.1",
+    "effect": "4.2.1"
+  }
+}

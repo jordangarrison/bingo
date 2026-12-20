@@ -24,6 +24,10 @@ stdenv.mkDerivation (finalAttrs: {
         || baseName == "dist"
         || baseName == "dist-server"
         || baseName == ".direnv"
+        || baseName == ".alchemy"
+        || baseName == ".wrangler"
+        || lib.hasPrefix ".env" baseName
+        || lib.hasPrefix ".dev.vars" baseName
         || baseName == ".git"
         || baseName == "result"
         || lib.hasPrefix "bingo.db" baseName
@@ -34,7 +38,7 @@ stdenv.mkDerivation (finalAttrs: {
   pnpmDeps = fetchPnpmDeps {
     inherit (finalAttrs) pname version src;
     fetcherVersion = 4;
-    hash = "sha256-2E5PKcYafoqV4evTgM7C+WmrZ/7xGCfqohbSI8FV/d0=";
+    hash = "sha256-OTY50O5njOyBp0jhrrFgSzP+KRT4zqq8JFU85z72qr0=";
   };
 
   nativeBuildInputs = [
@@ -65,7 +69,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   meta = {
-    description = "Thanksgiving Bingo — Effect + Foldkit + SQLite web app";
+    description = "Arrington Christmas Bingo — Effect UI + SQLite web app";
     license = lib.licenses.mit;
     mainProgram = "bingo-server";
   };

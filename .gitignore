@@ -9,3 +9,9 @@ coverage/
 bingo.db
 bingo.db-shm
 bingo.db-wal
+.env
+.env.*
+.dev.vars*
+.alchemy/
+.wrangler/
+result

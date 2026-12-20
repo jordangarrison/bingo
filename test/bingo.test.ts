@@ -1,7 +1,3 @@
-import * as Array from 'effect/Array'
-import * as Option from 'effect/Option'
-import { describe, expect, it } from 'vitest'
-
 import {
   ALL_NUMBERS,
   countCompletedLines,
@@ -18,7 +14,10 @@ import {
   toggleCardMark,
   toggleMaskCell,
   TOTAL_CELLS,
-} from '../src/domain/bingo'
+} from '@bingo/domain'
+import * as Array from 'effect/Array'
+import * as Option from 'effect/Option'
+import { describe, expect, it } from 'vitest'
 
 describe('bingo domain', () => {
   it('maps numbers 1-75 to the correct B-I-N-G-O letters', () => {

@@ -1,4 +1,10 @@
 minimumReleaseAgeExclude:
   - '@cloudflare/oxlint-config@0.1.0'
 allowBuilds:
+  esbuild: true
+  workerd: true
   '@ast-grep/cli': true
+
+packages:
+  - packages/*
+  - apps/*

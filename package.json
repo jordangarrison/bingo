@@ -1,11 +1,8 @@
 {
-  "name": "thanksgiving-bingo",
-  "private": true,
+  "name": "arrington-bingo",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=24.15.0"
-  },
   "scripts": {
     "dev": "vite",
     "build:client": "vite build",
@@ -14,26 +11,32 @@
     "preview": "pnpm run start",
     "start": "node dist-server/main.js",
     "typecheck": "tsc --noEmit",
-    "lint": "oxlint --config oxlint.config.mjs --deny-warnings --report-unused-disable-directives-severity=error src test",
-    "format": "oxfmt --config oxfmt.config.mjs --check src test",
-    "format:fix": "oxfmt --config oxfmt.config.mjs src test",
-    "scan": "ast-grep scan src test",
+    "lint": "oxlint --config oxlint.config.mjs --deny-warnings --report-unused-disable-directives-severity=error apps packages test alchemy.run.ts",
+    "format": "oxfmt --config oxfmt.config.mjs --check apps packages test alchemy.run.ts",
+    "format:fix": "oxfmt --config oxfmt.config.mjs apps packages test alchemy.run.ts",
+    "scan": "ast-grep scan apps packages test alchemy.run.ts",
     "test": "vitest run",
-    "check": "pnpm run typecheck && pnpm run lint && pnpm run format && pnpm run scan && pnpm run test"
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run format && pnpm run scan && pnpm run test",
+    "dev:worker": "pnpm run build:client && wrangler dev --local",
+    "deploy": "pnpm run build:client && alchemy deploy --stage prod",
+    "plan": "pnpm run build:client && alchemy deploy --stage prod --dry-run"
   },
   "dependencies": {
-    "@effect/platform-browser": "4.1.0",
-    "@effect/platform-node": "4.1.0",
-    "effect": "4.1.0",
-    "foldkit": "0.171.0"
+    "@bingo/contracts": "workspace:*",
+    "@bingo/domain": "workspace:*",
+    "@effect/platform-browser": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "effect": "4.2.1"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@ast-grep/cli": "0.42.3",
     "@cloudflare/oxlint-config": "0.1.0",
+    "@cloudflare/workers-types": "5.20261217.1",
     "@effect/tsgo": "0.70.0",
-    "@foldkit/vite-plugin": "0.29.1",
     "@tailwindcss/vite": "4.3.3",
     "@types/node": "24.10.1",
+    "alchemy": "2.0.0-beta.88",
     "happy-dom": "20.14.5",
     "oxfmt": "0.62.0",
     "oxlint": "1.94.0",
@@ -42,6 +45,10 @@
     "typescript": "7.0.2",
     "ultracite": "8.2.1",
     "vite": "8.3.1",
-    "vitest": "5.0.2"
+    "vitest": "5.0.2",
+    "wrangler": "4.176.0"
+  },
+  "engines": {
+    "node": ">=24.15.0"
   }
 }

@@ -1,5 +1,5 @@
 {
-  description = "Thanksgiving Bingo — Effect + Foldkit + SQLite app";
+  description = "Arrington Christmas Bingo with Effect UI and SQLite";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
