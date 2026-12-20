@@ -5,6 +5,7 @@ import type { Html } from 'effect/ui/html'
 import { Message } from '../message'
 import type { Model } from '../model'
 import { inviteUrl, roomUrl } from '../room'
+import { inviteQr } from './invite-qr'
 
 export const roomLabel = (roomId: string): string => (roomId === '' ? 'Family room' : `Room · ${roomId.slice(0, 6)}`)
 const button = 'rounded-xl font-bold px-4 py-3 text-center disabled:opacity-50'
@@ -51,10 +52,10 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
                 h.p.class('text-sm theme-text-muted').children('Room code'),
                 h.strong.class('text-xl tabular-nums select-all break-all').children(room.inviteCode)
               ),
-            h.div
+            h.details
               .class('theme-tile rounded-xl p-3')
               .children(
-                h.p.class('text-sm theme-text-muted').children('Caller PIN'),
+                h.summary.class('text-sm cursor-pointer font-semibold').children('Caller PIN'),
                 h.strong.class('text-xl tabular-nums select-all break-all').children(room.callerPin)
               )
           ),
@@ -64,6 +65,7 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
           .attr('rel', 'noopener')
           .attr('href', roomUrl('/', room.roomId))
           .children('Open room in a new tab ↗'),
+        inviteQr(inviteUrl(room.inviteCode), h),
         h.button.class(secondary).on('click', Message.ClickedCopyInvite()).children('Copy player link'),
         h.p
           .attr('role', 'status')

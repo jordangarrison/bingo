@@ -6,6 +6,7 @@
     "@bingo/contracts": "workspace:*",
     "@bingo/domain": "workspace:*",
     "@effect/platform-browser": "4.2.1",
-    "effect": "4.2.1"
+    "effect": "4.2.1",
+    "uqr": "0.1.2"
   }
 }
