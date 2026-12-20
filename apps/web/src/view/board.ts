@@ -111,3 +111,28 @@ export const renderResponsiveBoard = (
 
   return h.div.children(mobileColumns, desktopRows)
 }
+
+export const renderTvBoard = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  const latest = currentBall(model.calledNumbers)
+  return h.section
+    .attr('aria-label', 'Called numbers')
+    .class('tv-board grid leading-none')
+    .children(
+      ...Array.flatMap(BINGO_LETTERS, (letter) => [
+        h.div
+          .class('theme-letter-badge font-display font-extrabold rounded-lg grid place-items-center')
+          .children(letter),
+        ...Array.map(numbersForLetter(letter), (num) =>
+          renderNumberCell(
+            letter,
+            num,
+            Array.contains(model.calledNumbers, num),
+            Option.contains(latest, num),
+            false,
+            'min-w-0',
+            h
+          )
+        ),
+      ])
+    )
+}

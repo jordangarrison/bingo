@@ -1,7 +1,7 @@
 import { CreatedRoom, GamePatternId, SharedGameState } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
 
-export const ActiveTab = Schema.Literals(['live', 'caller', 'rooms', 'print'])
+export const ActiveTab = Schema.Literals(['live', 'caller', 'rooms', 'print', 'tv'])
 export type ActiveTab = typeof ActiveTab.Type
 
 export const ThemeId = Schema.Literals(['noel', 'snow', 'felt', 'parchment', 'high-contrast', 'hearth'])
