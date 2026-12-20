@@ -57,6 +57,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: pnpm exec alchemy destroy --stage "$STAGE" --yes
 
+      - name: Check code and run regression tests
+        if: steps.pr.outputs.state == 'open'
+        run: pnpm run check
+
       - if: steps.pr.outputs.state == 'open'
         run: pnpm run build:client
 
