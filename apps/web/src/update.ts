@@ -25,6 +25,31 @@ export interface Transition {
   commands?: readonly Command.Command<Message>[]
 }
 
+const saveGame = (model: Model, change: 'board' | 'pattern', announce?: number): Transition => {
+  const save = persistSharedGameCommand(model, change === 'pattern')
+  return {
+    model: { ...model, pendingWrites: Array.append(model.pendingWrites, change) },
+    commands: model.voiceEnabled && announce !== undefined ? [save, AnnounceBall.make({ number: announce })] : [save],
+  }
+}
+
+// RPC replies and SSE snapshots can arrive in either order. Keep the newest
+// server state, but show local edits until their queued writes finish.
+const reconcile = (model: Model, game: Model['syncedGame'], pendingWrites = model.pendingWrites): Model => {
+  const syncedGame = (game.revision ?? 0) < (model.syncedGame.revision ?? 0) ? model.syncedGame : game
+  return {
+    ...model,
+    syncedGame,
+    pendingWrites,
+    calledNumbers: Array.contains(pendingWrites, 'board') ? model.calledNumbers : syncedGame.calledNumbers,
+    patternId: pendingWrites.length > 0 ? model.patternId : syncedGame.patternId,
+    customPatternMask:
+      pendingWrites.length > 0 || syncedGame.customPatternMask.length !== TOTAL_CELLS
+        ? model.customPatternMask
+        : syncedGame.customPatternMask,
+  }
+}
+
 export const update = (model: Model, message: Message): Transition =>
   Message.match(message, {
     ClickedCreateRoom: () => {
@@ -74,12 +99,15 @@ export const update = (model: Model, message: Message): Transition =>
     },
 
     ReceivedSyncedGame: ({ game }) => ({
-      model: modifyFields(model, {
-        calledNumbers: () => game.calledNumbers,
-        patternId: () => game.patternId,
-        customPatternMask: (prev) => (game.customPatternMask.length === TOTAL_CELLS ? game.customPatternMask : prev),
-        syncConnected: () => true,
-      }),
+      model: { ...reconcile(model, game), syncConnected: true },
+    }),
+
+    SavedGame: ({ game }) => ({
+      model: reconcile(model, game, Array.drop(model.pendingWrites, 1)),
+    }),
+
+    FailedGameWrite: () => ({
+      model: { ...reconcile(model, model.syncedGame, Array.drop(model.pendingWrites, 1)), syncConnected: false },
     }),
 
     ChangedSyncConnection: ({ connected }) => ({
@@ -157,7 +185,7 @@ export const update = (model: Model, message: Message): Transition =>
     }),
 
     RejectedCallerWrite: () => ({
-      model: modifyFields(model, {
+      model: modifyFields(reconcile(model, model.syncedGame, Array.drop(model.pendingWrites, 1)), {
         createdRoom: () => Option.none(),
         creatingRoom: () => false,
         callerAuthenticated: () => false,
@@ -184,10 +212,7 @@ export const update = (model: Model, message: Message): Transition =>
         calledNumbers: (called) => Array.append(called, number),
         confirmingNewGame: () => false,
       })
-      const commands = model.voiceEnabled
-        ? [persistSharedGameCommand(nextModel), AnnounceBall.make({ number })]
-        : [persistSharedGameCommand(nextModel)]
-      return { model: nextModel, commands }
+      return saveGame(nextModel, 'board', number)
     },
 
     ToggledBoardNumber: ({ number }) => {
@@ -200,11 +225,7 @@ export const update = (model: Model, message: Message): Transition =>
           alreadyCalled ? Array.filter(called, (item) => item !== number) : Array.append(called, number),
         confirmingNewGame: () => false,
       })
-      const commands =
-        !alreadyCalled && model.voiceEnabled
-          ? [persistSharedGameCommand(nextModel), AnnounceBall.make({ number })]
-          : [persistSharedGameCommand(nextModel)]
-      return { model: nextModel, commands }
+      return saveGame(nextModel, 'board', alreadyCalled ? undefined : number)
     },
 
     ClickedUndoLastCall: () => {
@@ -215,7 +236,7 @@ export const update = (model: Model, message: Message): Transition =>
         calledNumbers: (called) => Array.dropRight(called, 1),
         confirmingNewGame: () => false,
       })
-      return { model: nextModel, commands: [persistSharedGameCommand(nextModel)] }
+      return saveGame(nextModel, 'board')
     },
 
     ClickedNewGame: () => {
@@ -235,7 +256,7 @@ export const update = (model: Model, message: Message): Transition =>
         calledNumbers: () => [],
         confirmingNewGame: () => false,
       })
-      return { model: nextModel, commands: [persistSharedGameCommand(nextModel)] }
+      return saveGame(nextModel, 'board')
     },
 
     CancelledNewGame: () => ({
@@ -247,7 +268,7 @@ export const update = (model: Model, message: Message): Transition =>
         return { model }
       }
       const nextModel = modifyFields(model, { patternId: () => patternId })
-      return { model: nextModel, commands: [persistSharedGameCommand(nextModel)] }
+      return saveGame(nextModel, 'pattern')
     },
 
     ToggledCustomPatternCell: ({ index }) => {
@@ -260,7 +281,7 @@ export const update = (model: Model, message: Message): Transition =>
         patternId: () => 'custom' as const,
         customPatternMask: () => nextMask,
       })
-      return { model: nextModel, commands: [persistSharedGameCommand(nextModel)] }
+      return saveGame(nextModel, 'pattern')
     },
 
     ToggledVoice: () => {

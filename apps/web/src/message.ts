@@ -23,6 +23,8 @@ export const Message = UiSchema.TaggedEnum({
   ClickedLockCaller: {},
   SucceededAuth: { status: AuthStatus },
   FailedAuth: { error: Schema.String },
+  SavedGame: { game: SharedGameState },
+  FailedGameWrite: {},
   RejectedCallerWrite: {},
   ClickedDrawBall: {},
   DrewBall: { number: Schema.Number },

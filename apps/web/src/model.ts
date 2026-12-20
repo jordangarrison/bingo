@@ -1,5 +1,4 @@
-import { CreatedRoom, GamePatternId } from '@bingo/domain'
-import type { SharedGameState } from '@bingo/domain'
+import { CreatedRoom, GamePatternId, SharedGameState } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
 
 export const ActiveTab = Schema.Literals(['live', 'caller', 'rooms', 'print'])
@@ -40,6 +39,8 @@ export const Model = Schema.Struct({
   printBaseSeed: Schema.Number,
   printCount: PrintCount,
   syncConnected: Schema.Boolean,
+  syncedGame: SharedGameState,
+  pendingWrites: Schema.Array(Schema.Literals(['board', 'pattern'])),
   callerAuthenticated: Schema.Boolean,
   viewerAuthenticated: Schema.Boolean,
   inviteRequired: Schema.Boolean,

@@ -39,23 +39,21 @@ const readAuthError = (bodyText: string, fallback: string): string =>
 export const PersistSharedGame = Command.make(
   'PersistSharedGame',
   {
-    args: { game: SharedGameState },
+    args: { game: SharedGameState, patternOnly: Schema.Boolean },
     mode: 'queue',
   },
-  ({ game }) =>
-    Effect.scoped(Effect.flatMap(gameClient(), (client) => client.saveGame({ game }))).pipe(
+  ({ game, patternOnly }) =>
+    Effect.scoped(Effect.flatMap(gameClient(), (client) => client.saveGame({ game, patternOnly }))).pipe(
       Effect.match({
-        onSuccess: () => Message.CompletedSideEffect(),
+        onSuccess: (saved) => Message.SavedGame({ game: saved }),
         onFailure: (failure) =>
-          failure === 'CallerRequired'
-            ? Message.RejectedCallerWrite()
-            : Message.ChangedSyncConnection({ connected: false }),
+          failure === 'CallerRequired' ? Message.RejectedCallerWrite() : Message.FailedGameWrite(),
       })
     )
 )
 
-export const persistSharedGameCommand = (model: Model): Command.Command<Message> =>
-  PersistSharedGame.make({ game: toSharedGameState(model) })
+export const persistSharedGameCommand = (model: Model, patternOnly: boolean): Command.Command<Message> =>
+  PersistSharedGame.make({ game: toSharedGameState(model), patternOnly })
 
 export const SubmitCallerPin = Command.make(
   'SubmitCallerPin',

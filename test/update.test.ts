@@ -2,6 +2,7 @@ import * as Option from 'effect/Option'
 import { describe, expect, it } from 'vitest'
 
 import { init, Message, update } from '../apps/web/src/main'
+import { toSharedGameState } from '../apps/web/src/model'
 
 const makeInitialModel = (callerAuthenticated = true) =>
   init({
@@ -80,6 +81,70 @@ describe('bingo update state machine', () => {
     const custom = update(preset, Message.ToggledCustomPatternCell({ index: 2 })).model
     expect(custom.patternId).toBe('custom')
     expect(custom.customPatternMask[2]).toBe(true)
+  })
+
+  it('keeps calls through a late initial snapshot and rapid pattern edits', () => {
+    const initial = makeInitialModel()
+    const called = update(initial, Message.DrewBall({ number: 14 })).model
+    const stale = update(called, Message.ReceivedSyncedGame({ game: toSharedGameState(initial) })).model
+    const preset = update(stale, Message.SelectedPattern({ patternId: 'four-corners' }))
+    expect(preset.model.calledNumbers).toEqual([14])
+    expect(preset.commands?.[0]).toMatchObject({
+      mode: 'queue',
+      args: { patternOnly: true, game: { calledNumbers: [14] } },
+    })
+
+    const first = update(preset.model, Message.ToggledCustomPatternCell({ index: 1 })).model
+    const echo = update(first, Message.ReceivedSyncedGame({ game: toSharedGameState(preset.model) })).model
+    const second = update(echo, Message.ToggledCustomPatternCell({ index: 2 }))
+    expect(second.model.calledNumbers).toEqual([14])
+    expect(second.model.customPatternMask.slice(0, 5)).toEqual([true, true, true, false, true])
+    expect(second.commands?.[0]).toMatchObject({
+      mode: 'queue',
+      args: { patternOnly: true, game: { calledNumbers: [14], customPatternMask: second.model.customPatternMask } },
+    })
+  })
+
+  it('reconciles queued saves with newer broadcasts without losing the next edit', () => {
+    const draw = update(makeInitialModel(), Message.DrewBall({ number: 14 }))
+    expect(draw.commands?.[0]).toMatchObject({ mode: 'queue', args: { patternOnly: false } })
+    const preset = update(draw.model, Message.SelectedPattern({ patternId: 'four-corners' })).model
+    const custom = update(preset, Message.ToggledCustomPatternCell({ index: 2 })).model
+
+    const drawn = { ...toSharedGameState(draw.model), revision: 1 }
+    const saved = { ...toSharedGameState(preset), revision: 2 }
+    const newer = { ...saved, calledNumbers: [14, 52], revision: 3 }
+    const broadcast = update(custom, Message.ReceivedSyncedGame({ game: newer })).model
+    const acknowledged = update(broadcast, Message.SavedGame({ game: drawn })).model
+    expect(acknowledged.calledNumbers).toEqual([14, 52])
+    const pending = update(acknowledged, Message.SavedGame({ game: saved })).model
+    expect(pending.patternId).toBe('custom')
+    expect(pending.customPatternMask[2]).toBe(true)
+
+    const final = { ...toSharedGameState(pending), revision: 4 }
+    const settled = update(pending, Message.SavedGame({ game: final })).model
+    const late = update(settled, Message.ReceivedSyncedGame({ game: drawn })).model
+    expect(late.calledNumbers).toEqual([14, 52])
+    expect(late.patternId).toBe('custom')
+    const reset = update(late, Message.ReceivedSyncedGame({ game: { ...final, calledNumbers: [], revision: 5 } })).model
+    expect(reset.calledNumbers).toEqual([])
+  })
+
+  it('rolls back failed writes to the last server snapshot and resumes sync', () => {
+    const game = { ...toSharedGameState(makeInitialModel()), calledNumbers: [11], revision: 1 }
+    const synced = update(makeInitialModel(), Message.ReceivedSyncedGame({ game })).model
+    const drawn = update(synced, Message.DrewBall({ number: 19 })).model
+    const failed = update(drawn, Message.FailedGameWrite()).model
+    expect(failed.calledNumbers).toEqual([11])
+    expect(failed.syncConnected).toBe(false)
+    const edited = update(failed, Message.SelectedPattern({ patternId: 'gift' })).model
+    const rejected = update(edited, Message.RejectedCallerWrite()).model
+    expect(rejected.patternId).toBe(game.patternId)
+    expect(rejected.callerAuthenticated).toBe(false)
+    const next = { ...game, patternId: 'tree' as const, calledNumbers: [11, 22], revision: 2 }
+    const resumed = update(rejected, Message.ReceivedSyncedGame({ game: next })).model
+    expect(resumed.calledNumbers).toEqual([11, 22])
+    expect(resumed.patternId).toBe('tree')
   })
 
   it('switches color schemes and toggles called-only filter', () => {

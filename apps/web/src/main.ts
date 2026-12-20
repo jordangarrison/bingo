@@ -84,6 +84,12 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
     onSome: (prefs) => prefs.theme,
   })
 
+  const syncedGame = Option.getOrElse(loadedFlags.maybeGame, () => ({
+    calledNumbers: [],
+    patternId: 'free-play' as const,
+    customPatternMask: fallbackMask,
+  }))
+
   const model: Model = {
     activeTab: 'live',
     roomId: currentRoom(),
@@ -92,18 +98,12 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
     roomError: Option.none(),
     inviteCopied: Option.none(),
     theme,
-    calledNumbers: Option.match(loadedFlags.maybeGame, {
-      onNone: () => [],
-      onSome: (game) => game.calledNumbers,
-    }),
-    patternId: Option.match(loadedFlags.maybeGame, {
-      onNone: () => 'free-play' as const,
-      onSome: (game) => game.patternId,
-    }),
-    customPatternMask: Option.match(loadedFlags.maybeGame, {
-      onNone: () => fallbackMask,
-      onSome: (game) => (game.customPatternMask.length === TOTAL_CELLS ? game.customPatternMask : fallbackMask),
-    }),
+    syncedGame,
+    pendingWrites: [],
+    calledNumbers: syncedGame.calledNumbers,
+    patternId: syncedGame.patternId,
+    customPatternMask:
+      syncedGame.customPatternMask.length === TOTAL_CELLS ? syncedGame.customPatternMask : fallbackMask,
     voiceEnabled: Option.match(loadedFlags.maybePrefs, {
       onNone: () => false,
       onSome: (prefs) => prefs.voiceEnabled,
