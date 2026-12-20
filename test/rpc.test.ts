@@ -60,6 +60,10 @@ describe('game RPC', () => {
       expect((yield* other.readGame()).calledNumbers).toEqual([])
       yield* other.saveGame({ game: { ...game, calledNumbers: [7] } })
       expect((yield* other.readGame()).calledNumbers).toEqual([7])
+      for (const patternId of ['snowflake', 'candy-cane', 'star'] as const) {
+        yield* other.saveGame({ game: { ...game, patternId }, patternOnly: true })
+        expect(yield* other.readGame()).toMatchObject({ patternId, calledNumbers: [7] })
+      }
       session.cookie = ''
       expect(saved).toEqual({ ...game, revision: 1 })
       expect(yield* client.readGame()).toEqual(saved)

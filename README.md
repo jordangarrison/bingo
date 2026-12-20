@@ -2,7 +2,7 @@
 
 One person opens **Caller**, enters the PIN and draws balls or marks numbers from a physical cage. Everyone else follows the **Live board** from a phone or TV. **Print cards** makes shuffled paper cards in batches of 2 to 12.
 
-Christmas Eve is the default theme. Snow Day and the four original themes are available on each device. Choose Christmas Tree or Wrapped Gift in the caller’s pattern panel, or tap the grid to draw a custom pattern.
+Christmas Eve is the default theme. Snow Day and the four original themes are available on each device. Choose Christmas Tree, Wrapped Gift, Snowflake, Candy Cane, or Star in the caller’s pattern panel, or tap the grid to draw a custom pattern.
 
 ## Run simultaneous games
 

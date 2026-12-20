@@ -88,6 +88,15 @@ describe('bingo domain', () => {
     expect(countCompletedLines(twoLines)).toBe(2)
   })
 
+  it.each([
+    ['snowflake', ['#.#.#', '.###.', '#####', '.###.', '#.#.#']],
+    ['candy-cane', ['.##..', '#..#.', '...#.', '...#.', '...#.']],
+    ['star', ['..#..', '#####', '.###.', '.#.#.', '#...#']],
+  ] as const)('draws the %s preset on the five-by-five grid', (id, rows) => {
+    const mask = patternMaskFor(id, initialCardMarks())
+    expect(Array.map(mask, (filled) => (filled ? '#' : '.')).join('')).toBe(rows.join(''))
+  })
+
   it('toggles custom pattern cells cleanly', () => {
     const corners = patternMaskFor('four-corners', initialCardMarks())
     expect(corners[0]).toBe(true)

@@ -73,6 +73,15 @@ describe('bingo update state machine', () => {
     expect(confirmed.calledNumbers).toEqual([])
   })
 
+  it.each(['snowflake', 'candy-cane', 'star'] as const)('keeps calls when selecting %s', (patternId) => {
+    const drawn = update(makeInitialModel(), Message.DrewBall({ number: 14 })).model
+    const selected = update(drawn, Message.SelectedPattern({ patternId }))
+    expect(selected.model).toMatchObject({ patternId, calledNumbers: [14] })
+    expect(selected.commands?.[0]).toMatchObject({
+      args: { patternOnly: true, game: { patternId, calledNumbers: [14] } },
+    })
+  })
+
   it('switches to custom pattern when toggling a cell on the pattern grid', () => {
     const initial = makeInitialModel(true)
     const preset = update(initial, Message.SelectedPattern({ patternId: 'four-corners' })).model
