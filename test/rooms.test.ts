@@ -13,9 +13,9 @@ import * as Layer from 'effect/Layer'
 import * as Schema from 'effect/Schema'
 import { describe, expect, it, onTestFinished } from 'vitest'
 
-import { ServerConfig } from '../apps/server/src/config'
+import { ServerConfigLayer } from '../apps/server/src/config'
 import { BingoRoutes } from '../apps/server/src/routes'
-import { SQLiteLive } from '../apps/server/src/sqlite'
+import { SQLiteRoomsLayer } from '../apps/server/src/sqlite'
 import { defaultGameState } from '../apps/server/src/store'
 
 const pin = crypto.randomUUID()
@@ -24,7 +24,7 @@ const secret = crypto.randomUUID()
 const cookie = (response: Response) => response.headers.get('set-cookie')?.split(';')[0] ?? ''
 
 const openServer = (path = ':memory:') => {
-  const config = ServerConfig.layer.pipe(
+  const config = ServerConfigLayer.pipe(
     Layer.provide(
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
@@ -37,7 +37,7 @@ const openServer = (path = ':memory:') => {
     )
   )
   const app = HttpRouter.toWebHandler(
-    BingoRoutes.pipe(Layer.provide([SQLiteLive, HttpServer.layerServices]), Layer.provide(config)),
+    BingoRoutes.pipe(Layer.provide([SQLiteRoomsLayer, HttpServer.layerServices]), Layer.provide(config)),
     { disableLogger: true }
   )
   onTestFinished(() => app.dispose())
@@ -66,6 +66,21 @@ const openServer = (path = ':memory:') => {
 }
 
 describe('room boundaries', () => {
+  it('reports a room storage failure without exposing database details or signing in', async () => {
+    const directory = mkdtempSync(nodePath.join(tmpdir(), 'bingo-'))
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+    const path = nodePath.join(directory, 'bingo.db')
+    const { request } = openServer(path)
+    const family = cookie(await request('auth/caller', '', { pin }))
+    const db = new DatabaseSync(path)
+    db.exec("CREATE TRIGGER reject_room BEFORE INSERT ON rooms BEGIN SELECT RAISE(FAIL, 'private detail'); END")
+    db.close()
+    const response = await request('rooms', family, null)
+    expect(response.status).toBe(503)
+    expect(cookie(response)).toBe('')
+    await expect(response.json()).resolves.toEqual({ error: 'Room creation failed' })
+  })
+
   it('binds caller and viewer cookies to a room, including logout and invalid requests', async () => {
     const { request, create } = openServer()
     await expect(request('rooms', '', null)).resolves.toMatchObject({ status: 401 })

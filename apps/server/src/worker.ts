@@ -8,8 +8,9 @@ import * as Option from 'effect/Option'
 import * as Schema from 'effect/Schema'
 
 import { AuthService } from './auth'
-import { ServerConfig } from './config'
+import { ServerConfigLayer } from './config'
 import { Rooms, invitedRoom, requestedRoom } from './rooms'
+import { RoomCreationFailed } from './rooms.errors'
 import { BingoRoutes, InviteBody } from './routes'
 import { defaultGameState, GameStore, sanitizeGameState } from './store'
 
@@ -22,16 +23,19 @@ interface Env {
 }
 
 const familyName = 'arrington'
-const initialize = (env: Env, room: CreatedRoom) =>
-  Effect.tryPromise(async () => {
-    const response = await env.ROOM.getByName(room.roomId).fetch('https://room/initialize', {
-      method: 'POST',
-      body: JSON.stringify(room),
-    })
-    if (!response.ok) {
-      throw new Error('Room creation failed')
-    }
-  }).pipe(Effect.orDie)
+const initialize = Effect.fn('bingo.rooms.initialize')(function* initialize(env: Env, room: CreatedRoom) {
+  const response = yield* Effect.tryPromise({
+    try: () =>
+      env.ROOM.getByName(room.roomId).fetch('https://room/initialize', {
+        method: 'POST',
+        body: JSON.stringify(room),
+      }),
+    catch: () => new RoomCreationFailed(),
+  })
+  if (!response.ok) {
+    return yield* Effect.fail(new RoomCreationFailed())
+  }
+})
 
 export class BingoRoom {
   private app?: ReturnType<BingoRoom['makeApp']>
@@ -78,7 +82,7 @@ export class BingoRoom {
         }
       })
     )
-    const config = ServerConfig.layer.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))))
+    const config = ServerConfigLayer.pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown(env))))
     return HttpRouter.toWebHandler(
       BingoRoutes.pipe(Layer.provide([rooms, HttpServer.layerServices]), Layer.provide(config)),
       { disableLogger: true }

@@ -12,6 +12,7 @@ import { AuthService } from './auth'
 import { ServerConfig } from './config'
 import { Rooms } from './rooms'
 import type { Room } from './rooms'
+import { RoomCreationFailed } from './rooms.errors'
 import { GameStore, defaultGameState, sanitizeGameState } from './store'
 
 const decodeGameJson = Schema.decodeUnknownOption(SharedGameStateJsonString)
@@ -80,7 +81,7 @@ const makeStorage = (db: DatabaseSync, table: 'game_state' | 'rooms') => {
     )
 }
 
-export const SQLiteLive = Layer.effect(
+export const SQLiteRoomsLayer = Layer.effect(
   Rooms,
   Effect.gen(function* openDatabase() {
     const config = yield* ServerConfig
@@ -144,8 +145,11 @@ export const SQLiteLive = Layer.effect(
     return {
       find,
       create: (room: CreatedRoom) =>
-        Effect.sync(() => {
-          insert.run(room.roomId, room.inviteCode, room.callerPin, initial.patternId, mask)
+        Effect.try({
+          try: () => {
+            insert.run(room.roomId, room.inviteCode, room.callerPin, initial.patternId, mask)
+          },
+          catch: () => new RoomCreationFailed(),
         }),
     }
   })

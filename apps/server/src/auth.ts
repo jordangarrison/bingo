@@ -206,5 +206,9 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
   })
 
   public static readonly make = this.forRoom()
-  public static readonly layer: Layer.Layer<AuthService, never, ServerConfig> = Layer.effect(this, this.make)
 }
+
+export const AuthServiceLayer: Layer.Layer<AuthService, never, ServerConfig> = Layer.effect(
+  AuthService,
+  AuthService.make
+)

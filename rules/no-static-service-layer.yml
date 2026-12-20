@@ -1,0 +1,7 @@
+id: no-static-service-layer
+language: tsx
+severity: error
+message: Declare the service layer at module scope so importing a service does not construct its layer.
+rule:
+  kind: public_field_definition
+  regex: 'static\s+(readonly\s+)?layer\s*[:=]'
