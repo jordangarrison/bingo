@@ -8,6 +8,8 @@ Christmas Eve is the default theme. Snow Day and the four original themes are av
 
 Unlock **Caller**, then select **Rooms → Create room**. Save the new room code and caller PIN before hiding them. Use **Copy player link** for viewers and **Open room in a new tab** to call that game. Each tab keeps its own board. Changing the pattern keeps the called numbers. **New round** clears only the current room.
 
+Callers can set a room name in **Rooms**. The live board and **TV mode** show the name to everyone in that room. To share a newly created room, let players scan the QR code or download it before hiding the codes. The QR code contains only the player link.
+
 ## Deploy to Cloudflare
 
 GitHub Actions deploys production on pushes to `main`. See [deployment setup](docs/ci.md) for environment secrets, PR previews and cleanup. The steps below also support a manual deployment.

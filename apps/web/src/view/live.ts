@@ -169,7 +169,9 @@ export const liveView = (model: Model, h: Html.H<Message>): View.Content<Message
 export const tvView = (model: Model, h: Html.H<Message>): View.Content<Message> =>
   h.main.class('tv-mode theme-page grid tabular-nums font-bold').children(
     h.header.class('flex items-center justify-between gap-2').children(
-      h.h1.class('font-display font-extrabold').children(roomLabel(model.roomId)),
+      h.h1
+        .class('font-display font-extrabold min-w-0 truncate')
+        .children(model.syncedGame.roomName ?? roomLabel(model.roomId)),
       h.span
         .attr('role', 'status')
         .class('flex items-center gap-2')

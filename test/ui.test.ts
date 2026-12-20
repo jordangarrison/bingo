@@ -137,6 +137,7 @@ describe('Effect UI', () => {
       app.send(
         Message.ReceivedSyncedGame({
           game: {
+            roomName: 'Christmas Eve',
             calledNumbers: [2, 75],
             patternId: 'custom',
             customPatternMask: Array.from({ length: 25 }, (_, index) => index === 0),
@@ -144,6 +145,7 @@ describe('Effect UI', () => {
         })
       )
       yield* Effect.tryPromise(() => expect.poll(() => root.textContent).toContain('Last called: O-75'))
+      expect(root.querySelector('.tv-mode h1')?.textContent).toBe('Christmas Eve')
       expect(root.textContent).toContain('B-2')
       expect(root.textContent).toContain('Custom pattern')
       expect(root.querySelector('.pattern-grid span')?.classList.contains('theme-letter-badge')).toBe(true)
