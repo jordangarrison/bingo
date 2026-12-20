@@ -171,7 +171,7 @@ describe('bingo update state machine', () => {
 
   it('switches color schemes and toggles called-only filter', () => {
     const initial = makeInitialModel(false)
-    expect(initial.theme).toBe('noel')
+    expect(initial.theme).toBe('felt')
 
     const switched = update(initial, Message.SelectedTheme({ theme: 'high-contrast' }))
     expect(switched.model.theme).toBe('high-contrast')

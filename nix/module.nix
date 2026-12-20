@@ -1,6 +1,6 @@
 # nix/module.nix
 #
-# NixOS module for running Arrington Christmas Bingo as a systemd service.
+# NixOS module for running Bingo as a systemd service.
 self:
 {
   config,
@@ -14,7 +14,7 @@ let
 in
 {
   options.services.bingo = {
-    enable = lib.mkEnableOption "Arrington Christmas Bingo web app";
+    enable = lib.mkEnableOption "Bingo web app";
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -145,7 +145,7 @@ in
     networking.firewall.allowedTCPPorts = lib.mkIf cfg.openFirewall [ cfg.port ];
 
     systemd.services.bingo = {
-      description = "Arrington Christmas Bingo — Effect UI + SQLite";
+      description = "Bingo — Effect UI + SQLite";
       wantedBy = [ "multi-user.target" ];
       wants = [ "network-online.target" ];
       after = [ "network-online.target" ];

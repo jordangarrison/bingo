@@ -61,6 +61,6 @@ jobs:
         if: steps.head.outputs.current == 'true'
         run: |
           origin=https://bingo.garrisonsbygrace.com
-          curl -fsS --retry 4 "$origin/" | grep -q 'Arrington Christmas Bingo'
+          curl -fsS --retry 4 "$origin/" | grep -q '<title>Bingo</title>'
           curl -fsS --retry 4 "$origin/api/auth/status" |
             jq -e '.inviteRequired == true and .viewerAuthenticated == false' > /dev/null

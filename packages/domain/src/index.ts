@@ -57,47 +57,6 @@ export const GAME_PATTERNS: readonly GamePatternPreset[] = [
     cells: makeMask((row, col) => row === 2 && col === 2),
   },
   {
-    id: 'tree',
-    label: 'Christmas Tree',
-    summary: 'Cover the tree from the star to the trunk.',
-    cells: makeMask((row, col) => col === 2 || row === 3 || ((row === 1 || row === 2) && Math.abs(col - 2) === 1)),
-  },
-  {
-    id: 'gift',
-    label: 'Wrapped Gift',
-    summary: 'Cover the outside edge and both center ribbons.',
-    cells: makeMask((row, col) => row % 2 === 0 || col % 2 === 0),
-  },
-  {
-    id: 'snowflake',
-    label: 'Snowflake',
-    summary: 'Cover both diagonals, the middle row and the middle column.',
-    cells: makeMask((row, col) => row === 2 || col === 2 || row === col || row + col === 4),
-  },
-  {
-    id: 'candy-cane',
-    label: 'Candy Cane',
-    summary: 'Cover the curved hook and follow the G column down to the bottom.',
-    cells: makeMask((row, col) => (row === 0 ? col === 1 || col === 2 : col === 3 || (row === 1 && col === 0))),
-  },
-  {
-    id: 'star',
-    label: 'Star',
-    summary: 'Cover the five points and the center of the star.',
-    cells: makeMask((row, col) => {
-      if (row === 0) {
-        return col === 2
-      }
-      if (row === 1) {
-        return true
-      }
-      if (row === 2) {
-        return col >= 1 && col <= 3
-      }
-      return Math.abs(col - 2) === row - 2
-    }),
-  },
-  {
     id: 'any-line',
     label: 'Any Line',
     summary: '5 in a row across, down, or diagonal.',
@@ -138,6 +97,47 @@ export const GAME_PATTERNS: readonly GamePatternPreset[] = [
     label: 'Blackout',
     summary: 'Cover every square on the card.',
     cells: makeMask(() => true),
+  },
+  {
+    id: 'tree',
+    label: 'Christmas Tree',
+    summary: 'Cover the tree from the star to the trunk.',
+    cells: makeMask((row, col) => col === 2 || row === 3 || ((row === 1 || row === 2) && Math.abs(col - 2) === 1)),
+  },
+  {
+    id: 'gift',
+    label: 'Wrapped Gift',
+    summary: 'Cover the outside edge and both center ribbons.',
+    cells: makeMask((row, col) => row % 2 === 0 || col % 2 === 0),
+  },
+  {
+    id: 'snowflake',
+    label: 'Snowflake',
+    summary: 'Cover both diagonals, the middle row and the middle column.',
+    cells: makeMask((row, col) => row === 2 || col === 2 || row === col || row + col === 4),
+  },
+  {
+    id: 'candy-cane',
+    label: 'Candy Cane',
+    summary: 'Cover the curved hook and follow the G column down to the bottom.',
+    cells: makeMask((row, col) => (row === 0 ? col === 1 || col === 2 : col === 3 || (row === 1 && col === 0))),
+  },
+  {
+    id: 'star',
+    label: 'Star',
+    summary: 'Cover the five points and the center of the star.',
+    cells: makeMask((row, col) => {
+      if (row === 0) {
+        return col === 2
+      }
+      if (row === 1) {
+        return true
+      }
+      if (row === 2) {
+        return col >= 1 && col <= 3
+      }
+      return Math.abs(col - 2) === row - 2
+    }),
   },
 ]
 

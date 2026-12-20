@@ -57,7 +57,7 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
   const fallbackMask = initialCardMarks()
 
   const theme = Option.match(loadedFlags.maybePrefs, {
-    onNone: () => 'noel' as const,
+    onNone: () => 'felt' as const,
     onSome: (prefs) => prefs.theme,
   })
 

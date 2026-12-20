@@ -9,7 +9,7 @@ import type { Model, PrintCount } from '../model'
 
 const PRINT_COUNTS: readonly PrintCount[] = [2, 4, 6, 8, 12]
 
-const renderPrintableCard = (seed: number, h: Html.H<Message>) => {
+const renderPrintableCard = (seed: number, title: string, h: Html.H<Message>) => {
   const card = generateCard(seed)
 
   return h.article
@@ -20,7 +20,7 @@ const renderPrintableCard = (seed: number, h: Html.H<Message>) => {
       h.div
         .class('flex items-baseline justify-between')
         .children(
-          h.span.class('font-display text-base font-bold').children('Arrington Christmas Bingo'),
+          h.span.class('font-display text-base font-bold truncate').children(title),
           h.span.class('shrink-0 text-xs text-[#64594c] tabular-nums font-semibold').children(` #${card.seed}`)
         ),
       h.div
@@ -90,6 +90,6 @@ export const printView = (model: Model, h: Html.H<Message>): View.Content<Messag
       ),
     h.div
       .class('print-sheet grid grid-cols-1 sm:grid-cols-2 gap-6')
-      .children(...Array.map(seeds, (seed) => renderPrintableCard(seed, h)))
+      .children(...Array.map(seeds, (seed) => renderPrintableCard(seed, model.syncedGame.roomName ?? 'Bingo', h)))
   )
 }

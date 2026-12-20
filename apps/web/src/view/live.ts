@@ -66,7 +66,7 @@ export const liveView = (model: Model, h: Html.H<Message>): View.Content<Message
             onNone: () =>
               h.div
                 .class(
-                  'holiday-ready theme-tile w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-dashed flex flex-col items-center justify-center shrink-0'
+                  'board-ready theme-tile w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-dashed flex flex-col items-center justify-center shrink-0'
                 )
                 .children(h.span.class('sr-only').children('Ready')),
             onSome: (num) =>
