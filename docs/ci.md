@@ -40,7 +40,7 @@ Both environments currently use separate tokens in the same account. Workers Scr
 ## Test a PR
 
 Opening, reopening or pushing to a same-repository PR deploys its current
-head to `pr-<number>`. Fork and Dependabot PRs skip the job, including
+head to stage `pr-<number>` with Worker name `bingo-pr-<number>`. Fork and Dependabot PRs skip the job, including
 cleanup. The PR comment links to the stable workers.dev URL from the stack
 output. Each stage has its own Worker, Durable Object, room code, caller PIN
 and session key. New pushes preserve the room. Only `prod` can attach the
