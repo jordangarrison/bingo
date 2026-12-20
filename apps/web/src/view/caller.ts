@@ -80,7 +80,7 @@ const renderCurrentBall = (model: Model, h: Html.H<Message>) => {
         .class(
           'theme-btn-secondary rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed text-sm font-semibold py-2.5 px-2 transition-colors'
         )
-        .children('New game')
+        .children('New round')
     ),
     ...(model.confirmingNewGame
       ? [

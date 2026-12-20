@@ -9,6 +9,7 @@ import * as Schema from 'effect/Schema'
 import { ApplyTheme, AUTH_STATUS_URL, PREFS_STORAGE_KEY } from './command'
 import { Message } from './message'
 import { AuthStatus, AuthStatusJsonString, LocalPrefs, LocalPrefsJsonString, Model, SharedGameState } from './model'
+import { currentRoom, roomUrl } from './room'
 import { gameClient } from './rpc'
 import { subscriptions } from './subscription'
 import { update } from './update'
@@ -30,7 +31,7 @@ const DEFAULT_AUTH_STATUS: AuthStatus = {
 }
 
 const loadAuthStatus: Effect.Effect<AuthStatus> = Effect.tryPromise({
-  try: () => fetch(AUTH_STATUS_URL).then((res) => (res.ok ? res.text() : '')),
+  try: () => fetch(roomUrl(AUTH_STATUS_URL)).then((res) => (res.ok ? res.text() : '')),
   catch: () => 'network-error',
 }).pipe(
   Effect.flatMap((text) =>
@@ -85,6 +86,11 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
 
   const model: Model = {
     activeTab: 'live',
+    roomId: currentRoom(),
+    createdRoom: Option.none(),
+    creatingRoom: false,
+    roomError: Option.none(),
+    inviteCopied: Option.none(),
     theme,
     calledNumbers: Option.match(loadedFlags.maybeGame, {
       onNone: () => [],

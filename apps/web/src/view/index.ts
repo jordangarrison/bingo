@@ -9,10 +9,12 @@ import type { ActiveTab, Model, ThemeId } from '../model'
 import { callerView } from './caller'
 import { liveView } from './live'
 import { printView } from './print'
+import { roomPanel, roomLabel } from './rooms'
 
 const TABS: readonly { readonly id: ActiveTab; readonly label: string }[] = [
   { id: 'live', label: 'Live board' },
   { id: 'caller', label: 'Caller' },
+  { id: 'rooms', label: 'Rooms' },
   { id: 'print', label: 'Print cards' },
 ]
 
@@ -26,12 +28,12 @@ const THEMES: readonly { readonly id: ThemeId; readonly label: string; readonly 
 ]
 
 const renderInviteGate = (model: Model, h: Html.H<Message>) =>
-  h.section.class('max-w-md mx-auto mt-6 theme-surface rounded-2xl border p-6 flex flex-col gap-4').children(
+  h.section.class('w-full max-w-md mx-auto theme-surface rounded-2xl border p-6 flex flex-col gap-4').children(
     h.div
       .class('flex flex-col gap-1')
       .children(
-        h.h2.class('font-display text-2xl font-extrabold').children('Join Arrington Christmas Bingo'),
-        h.p.class('theme-text-muted text-sm').children('Enter the family room code to see the live board.')
+        h.h2.class('font-display text-2xl font-extrabold').children('Join a room'),
+        h.p.class('theme-text-muted text-sm').children('Enter the room code from your caller.')
       ),
     h.form
       .on('submit', Message.SubmittedInviteCode())
@@ -40,6 +42,7 @@ const renderInviteGate = (model: Model, h: Html.H<Message>) =>
         h.input
           .attr('type', 'text')
           .attr('autocomplete', 'one-time-code')
+          .attr('aria-label', 'Room code')
           .attr('placeholder', 'Room code')
           .value(model.inviteInput)
           .on('input', ({ value }) => Message.ChangedInviteInput({ value }))
@@ -68,6 +71,7 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
     : Match.value(model.activeTab).pipe(
         Match.when('live', () => liveView(model, h)),
         Match.when('caller', () => callerView(model, h)),
+        Match.when('rooms', () => roomPanel(model, h, renderInviteGate(model, h))),
         Match.when('print', () => printView(model, h)),
         Match.exhaustive
       )
@@ -82,7 +86,10 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
               h.img.attr('src', '/favicon.svg').attr('alt', '').class('w-11 h-11 sm:w-14 sm:h-14'),
               h.h1
                 .class('font-display text-xl sm:text-3xl font-extrabold tracking-tight leading-tight')
-                .children(h.span.class('family-name').children('Arrington'), 'Christmas Bingo'),
+                .children(
+                  h.span.class('family-name').children(model.roomId === '' ? 'Arrington' : roomLabel(model.roomId)),
+                  'Christmas Bingo'
+                ),
               h.span
                 .class(
                   model.syncConnected
@@ -100,7 +107,7 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
             ),
           h.nav
             .attr('aria-label', 'Bingo views')
-            .class('theme-tile inline-flex rounded-xl border p-1 gap-1')
+            .class('theme-tile inline-flex max-sm:w-full rounded-xl border p-1 gap-1')
             .children(
               ...Array.map(TABS, (tab) => {
                 const active = model.activeTab === tab.id
@@ -110,8 +117,8 @@ export const view = (model: Model, h: Html.H<Message>): View.Content<Message> =>
                   .attr('aria-pressed', `${active}`)
                   .class(
                     active
-                      ? 'theme-btn-highlight rounded-lg font-bold text-sm px-3 py-1.5 transition-colors'
-                      : 'theme-text-muted rounded-lg font-semibold text-sm px-3 py-1.5 transition-colors'
+                      ? 'theme-btn-highlight rounded-lg font-bold text-sm max-sm:flex-1 px-1 sm:px-3 py-1.5 transition-colors'
+                      : 'theme-text-muted rounded-lg font-semibold text-sm max-sm:flex-1 px-1 sm:px-3 py-1.5 transition-colors'
                   )
                   .children(tab.label)
               })

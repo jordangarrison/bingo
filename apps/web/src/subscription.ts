@@ -8,6 +8,7 @@ import { Subscription } from 'effect/ui'
 import { Message } from './message'
 import type { Model } from './model'
 import { SharedGameStateJsonString } from './model'
+import { roomUrl } from './room'
 
 const decodeGameEvent = Schema.decodeUnknownOption(SharedGameStateJsonString)
 
@@ -17,7 +18,7 @@ const gameEventsStream: Stream.Stream<Message> = Stream.callback<Message>((queue
       if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
         return Option.none<EventSource>()
       }
-      const source = new EventSource('/api/events')
+      const source = new EventSource(roomUrl('/api/events'))
       source.addEventListener('open', () => {
         Queue.offerUnsafe(queue, Message.ChangedSyncConnection({ connected: true }))
       })

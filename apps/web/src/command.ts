@@ -1,4 +1,4 @@
-import { spokenBall } from '@bingo/domain'
+import { JoinedRoom, spokenBall } from '@bingo/domain'
 import { BrowserKeyValueStore } from '@effect/platform-browser'
 import * as Array from 'effect/Array'
 import * as Effect from 'effect/Effect'
@@ -19,6 +19,7 @@ import {
   toLocalPrefs,
   toSharedGameState,
 } from './model'
+import { currentRoom, roomUrl } from './room'
 import { gameClient } from './rpc'
 
 export const PREFS_STORAGE_KEY = 'arrington-christmas-prefs-v1'
@@ -66,7 +67,7 @@ export const SubmitCallerPin = Command.make(
       const body = yield* Schema.encodeEffect(PinPayload)({ pin })
       const response = yield* Effect.tryPromise({
         try: () =>
-          fetch('/api/auth/caller', {
+          fetch(roomUrl('/api/auth/caller'), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body,
@@ -109,7 +110,11 @@ export const SubmitInviteCode = Command.make(
       if (!response.ok) {
         return Message.FailedAuth({ error: readAuthError(text, 'Incorrect room code.') })
       }
-      const status = yield* Schema.decodeEffect(AuthStatusJsonString)(text)
+      const status = yield* Schema.decodeEffect(Schema.fromJsonString(JoinedRoom))(text)
+      if (status.roomId !== currentRoom()) {
+        window.location.assign(roomUrl('/', status.roomId))
+        return Message.CompletedSideEffect()
+      }
       return Message.SucceededAuth({ status })
     }).pipe(Effect.catch(() => Effect.succeed(Message.FailedAuth({ error: 'Could not verify room code.' }))))
 )
@@ -122,7 +127,7 @@ export const LogoutCaller = Command.make(
   () =>
     Effect.gen(function* logoutCaller() {
       const response = yield* Effect.tryPromise({
-        try: () => fetch('/api/auth/logout', { method: 'POST' }),
+        try: () => fetch(roomUrl('/api/auth/logout'), { method: 'POST' }),
         catch: () => 'network-error',
       })
       const text = yield* Effect.tryPromise({

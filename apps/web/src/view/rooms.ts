@@ -1,0 +1,100 @@
+import * as Option from 'effect/Option'
+import type { View } from 'effect/ui'
+import type { Html } from 'effect/ui/html'
+
+import { Message } from '../message'
+import type { Model } from '../model'
+import { inviteUrl, roomUrl } from '../room'
+
+export const roomLabel = (roomId: string): string => (roomId === '' ? 'Family room' : `Room · ${roomId.slice(0, 6)}`)
+const button = 'rounded-xl font-bold px-4 py-3 text-center disabled:opacity-50'
+const secondary = `theme-btn-secondary border ${button}`
+const primary = `theme-btn-primary ${button}`
+
+const creationPanel = (model: Model, h: Html.H<Message>) => {
+  if (!model.callerAuthenticated) {
+    return h.div.class('flex flex-col gap-3').children(
+      h.h2.class('font-display text-2xl font-bold').children('Host another game'),
+      h.p.class('theme-text-muted').children('Unlock the caller controls to create a separate room.'),
+      h.button
+        .class(secondary)
+        .on('click', Message.SelectedTab({ tab: 'caller' }))
+        .children('Go to caller')
+    )
+  }
+  return Option.match(model.createdRoom, {
+    onNone: () =>
+      h.div.class('flex flex-col gap-3').children(
+        h.h2.class('font-display text-2xl font-bold').children('Host another game'),
+        h.p
+          .class('theme-text-muted')
+          .children('Start a separate board with its own room code and caller PIN. Your current game stays open.'),
+        h.button
+          .class(primary)
+          .disabled(model.creatingRoom)
+          .on('click', Message.ClickedCreateRoom())
+          .children(model.creatingRoom ? 'Creating room…' : 'Create room'),
+        ...Option.toArray(Option.map(model.roomError, (reason) => h.p.attr('role', 'alert').children(reason)))
+      ),
+    onSome: (room) =>
+      h.div.class('flex flex-col gap-3').children(
+        h.h2.class('font-display text-2xl font-bold').children(`${roomLabel(room.roomId)} is ready`),
+        h.p
+          .class('theme-text-muted text-sm')
+          .children('Save these codes before closing this page. Only the caller needs the PIN.'),
+        h.div
+          .class('grid grid-cols-2 gap-3')
+          .children(
+            h.div
+              .class('theme-tile rounded-xl p-3')
+              .children(
+                h.p.class('text-sm theme-text-muted').children('Room code'),
+                h.strong.class('text-xl tabular-nums select-all break-all').children(room.inviteCode)
+              ),
+            h.div
+              .class('theme-tile rounded-xl p-3')
+              .children(
+                h.p.class('text-sm theme-text-muted').children('Caller PIN'),
+                h.strong.class('text-xl tabular-nums select-all break-all').children(room.callerPin)
+              )
+          ),
+        h.a
+          .class(primary)
+          .attr('target', '_blank')
+          .attr('rel', 'noopener')
+          .attr('href', roomUrl('/', room.roomId))
+          .children('Open room in a new tab ↗'),
+        h.button.class(secondary).on('click', Message.ClickedCopyInvite()).children('Copy player link'),
+        h.p
+          .attr('role', 'status')
+          .class('text-sm theme-text-muted break-all select-all')
+          .children(
+            Option.match(model.inviteCopied, {
+              onNone: () => inviteUrl(room.inviteCode),
+              onSome: (copied) => (copied ? 'Player link copied.' : `Copy this link: ${inviteUrl(room.inviteCode)}`),
+            })
+          ),
+        h.button
+          .class('text-sm font-semibold underline py-2')
+          .on('click', Message.DismissedRoomDetails())
+          .children('I saved the codes. Hide them.')
+      ),
+  })
+}
+
+export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Content<Message>): View.Content<Message> =>
+  h.div
+    .class('max-w-4xl mx-auto flex flex-col gap-5')
+    .children(
+      h.div
+        .class('flex items-center justify-between flex-wrap gap-2')
+        .children(
+          h.h2.class('font-display text-xl font-bold').children(`Playing in ${roomLabel(model.roomId)}`),
+          ...(model.roomId === ''
+            ? []
+            : [h.a.attr('href', '/').class('text-sm font-bold underline').children('Back to family room')])
+        ),
+      h.div
+        .class('grid md:grid-cols-2 gap-5 items-start')
+        .children(h.section.class('theme-surface rounded-2xl border p-6').children(creationPanel(model, h)), joinForm)
+    )

@@ -1,8 +1,8 @@
-import { GamePatternId } from '@bingo/domain'
+import { CreatedRoom, GamePatternId } from '@bingo/domain'
 import type { SharedGameState } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
 
-export const ActiveTab = Schema.Literals(['live', 'caller', 'print'])
+export const ActiveTab = Schema.Literals(['live', 'caller', 'rooms', 'print'])
 export type ActiveTab = typeof ActiveTab.Type
 
 export const ThemeId = Schema.Literals(['noel', 'snow', 'felt', 'parchment', 'high-contrast', 'hearth'])
@@ -25,6 +25,11 @@ export const LocalPrefsJsonString = Schema.fromJsonString(LocalPrefs)
 
 export const Model = Schema.Struct({
   activeTab: ActiveTab,
+  roomId: Schema.String,
+  createdRoom: Schema.Option(CreatedRoom),
+  creatingRoom: Schema.Boolean,
+  roomError: Schema.Option(Schema.String),
+  inviteCopied: Schema.Option(Schema.Boolean),
   theme: ThemeId,
   calledNumbers: Schema.Array(Schema.Number),
   patternId: GamePatternId,

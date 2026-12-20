@@ -1,10 +1,16 @@
-import { GamePatternId } from '@bingo/domain'
+import { CreatedRoom, GamePatternId } from '@bingo/domain'
 import * as Schema from 'effect/Schema'
 import { UiSchema } from 'effect/ui'
 
 import { ActiveTab, AuthStatus, PrintCount, SharedGameState, ThemeId } from './model'
 
 export const Message = UiSchema.TaggedEnum({
+  ClickedCreateRoom: {},
+  RoomCreated: { room: CreatedRoom },
+  RoomCreationFailed: { reason: Schema.String },
+  DismissedRoomDetails: {},
+  ClickedCopyInvite: {},
+  InviteCopied: { copied: Schema.Boolean },
   SelectedTab: { tab: ActiveTab },
   SelectedTheme: { theme: ThemeId },
   ToggledShowCalledOnly: {},

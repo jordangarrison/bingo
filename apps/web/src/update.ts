@@ -18,6 +18,7 @@ import {
 } from './command'
 import { Message } from './message'
 import type { Model } from './model'
+import { CreateRoom, CopyInvite } from './room'
 
 export interface Transition {
   model: Model
@@ -26,6 +27,28 @@ export interface Transition {
 
 export const update = (model: Model, message: Message): Transition =>
   Message.match(message, {
+    ClickedCreateRoom: () => {
+      if (!model.callerAuthenticated || model.creatingRoom || Option.isSome(model.createdRoom)) {
+        return { model }
+      }
+      return { model: { ...model, creatingRoom: true, roomError: Option.none() }, commands: [CreateRoom.make()] }
+    },
+    RoomCreated: ({ room }) => ({
+      model: {
+        ...model,
+        creatingRoom: false,
+        createdRoom: model.callerAuthenticated ? Option.some(room) : Option.none(),
+        inviteCopied: Option.none(),
+      },
+    }),
+    RoomCreationFailed: ({ reason }) => ({ model: { ...model, creatingRoom: false, roomError: Option.some(reason) } }),
+    DismissedRoomDetails: () => ({ model: { ...model, createdRoom: Option.none(), inviteCopied: Option.none() } }),
+    ClickedCopyInvite: () =>
+      Option.match(model.createdRoom, {
+        onNone: () => ({ model }),
+        onSome: (room) => ({ model, commands: [CopyInvite.make({ code: room.inviteCode })] }),
+      }),
+    InviteCopied: ({ copied }) => ({ model: { ...model, inviteCopied: Option.some(copied) } }),
     SelectedTab: ({ tab }) => ({
       model: modifyFields(model, {
         activeTab: () => tab,
@@ -107,6 +130,7 @@ export const update = (model: Model, message: Message): Transition =>
 
     ClickedLockCaller: () => ({
       model: modifyFields(model, {
+        createdRoom: () => Option.none(),
         callerAuthenticated: () => false,
         confirmingNewGame: () => false,
       }),
@@ -134,6 +158,8 @@ export const update = (model: Model, message: Message): Transition =>
 
     RejectedCallerWrite: () => ({
       model: modifyFields(model, {
+        createdRoom: () => Option.none(),
+        creatingRoom: () => false,
         callerAuthenticated: () => false,
         authError: () => Option.some('Caller session locked. Enter the Caller PIN to continue.'),
       }),
