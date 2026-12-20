@@ -6,7 +6,8 @@ import * as HttpRouter from 'effect/http/HttpRouter'
 import * as HttpServerResponse from 'effect/http/HttpServerResponse'
 
 import { ServerConfig } from './config'
-import { jsonResponse } from './routes'
+import { Rooms } from './rooms'
+import { jsonResponse, joinLink } from './routes'
 
 const serveDistFile = (pathname: string) =>
   Effect.gen(function* serveStatic() {
@@ -50,12 +51,13 @@ const serveDistFile = (pathname: string) =>
 // oxlint-disable-next-line react-hooks/rules-of-hooks -- HttpRouter.use registers routes.
 export const StaticRoutes = HttpRouter.use((router) =>
   Effect.gen(function* registerStatic() {
-    yield* router.add('GET', '/', (request) => {
-      const url = new URL(request.originalUrl, 'http://localhost')
-      return url.searchParams.has('join')
-        ? Effect.succeed(HttpServerResponse.redirect(`/api/join${url.search}`, { status: 302 }))
-        : serveDistFile('/')
-    })
+    const link = joinLink(yield* Rooms, yield* ServerConfig)
+    yield* router.add('GET', '/', (request) =>
+      Effect.gen(function* root() {
+        const url = new URL(request.originalUrl, 'http://localhost')
+        return url.searchParams.has('join') ? yield* link(request) : yield* serveDistFile('/')
+      })
+    )
     yield* router.add('GET', '/*', (request) => {
       const url = new URL(request.originalUrl, 'http://localhost')
       return serveDistFile(url.pathname)

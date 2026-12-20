@@ -9,10 +9,11 @@ import * as Schema from 'effect/Schema'
 
 import type { AuthRequestMeta } from './auth'
 import { AuthService } from './auth'
-import { GameStore } from './store'
+import { ServerConfig } from './config'
+import { Rooms, invitedRoom, newRoom, requestedRoom } from './rooms'
 
 const PinBody = Schema.Struct({ pin: Schema.String })
-const InviteBody = Schema.Struct({ code: Schema.String })
+export const InviteBody = Schema.Struct({ code: Schema.String })
 
 const extractMeta = (request: HttpServerRequest.HttpServerRequest): AuthRequestMeta => {
   const forwarded = request.headers['x-forwarded-for']
@@ -38,40 +39,92 @@ const withOptionalSetCookie = (
     onSome: (cookie) => HttpServerResponse.setHeader(response, 'set-cookie', cookie),
   })
 
-// oxlint-disable-next-line react-hooks/rules-of-hooks -- HttpRouter.use is an Effect combinator, not a React hook.
+const requestUrl = (request: HttpServerRequest.HttpServerRequest) => new URL(request.originalUrl, 'http://localhost')
+const errorResponse = (error: { message: string; status: number }) =>
+  Effect.succeed(jsonResponse({ error: error.message }, error.status))
+
+const resolveRoom = (rooms: Rooms['Service'], request: HttpServerRequest.HttpServerRequest, inviteId?: string) =>
+  Effect.gen(function* resolve() {
+    const selected = requestedRoom(requestUrl(request))
+    if (selected === undefined || (selected && inviteId !== undefined && selected !== inviteId)) {
+      return yield* Effect.fail({ status: 400, message: 'Invalid room' })
+    }
+    const room = yield* rooms.find(inviteId ?? selected)
+    if (Option.isNone(room)) {
+      return yield* Effect.fail(
+        inviteId === undefined
+          ? { status: 404, message: 'Room not found' }
+          : { status: 401, message: 'Incorrect room code.' }
+      )
+    }
+    return room.value
+  })
+
+const join = (
+  rooms: Rooms['Service'],
+  config: ServerConfig['Service'],
+  request: HttpServerRequest.HttpServerRequest,
+  code: string
+) =>
+  Effect.gen(function* joinRoom() {
+    const roomId = invitedRoom(code, Option.getOrUndefined(config.inviteCode))
+    const { auth } = yield* resolveRoom(rooms, request, roomId)
+    const result = yield* auth.verifyInviteCode(extractMeta(request), code)
+    return { ...result, roomId }
+  })
+
+export const joinLink =
+  (
+    rooms: Rooms['Service'],
+    config: ServerConfig['Service']
+  ): ((request: HttpServerRequest.HttpServerRequest) => Effect.Effect<HttpServerResponse.HttpServerResponse>) =>
+  (request) =>
+    Effect.gen(function* handleLink() {
+      const code = requestUrl(request).searchParams.get('join')
+      if (code === null) {
+        return HttpServerResponse.redirect('/', { status: 302 })
+      }
+      const result = yield* join(rooms, config, request, code)
+      const location = result.roomId ? `/?room=${result.roomId}` : '/'
+      return withOptionalSetCookie(HttpServerResponse.redirect(location, { status: 302 }), result.cookieHeader)
+    }).pipe(Effect.catch(() => Effect.succeed(HttpServerResponse.redirect('/', { status: 302 }))))
+
+// oxlint-disable-next-line react-hooks/rules-of-hooks -- HttpRouter.use registers routes.
 export const BingoRoutes = HttpRouter.use((router) =>
   Effect.gen(function* registerRoutes() {
-    const auth = yield* AuthService
-    const store = yield* GameStore
-
-    yield* router.add('GET', '/api/join', (request) =>
-      Effect.gen(function* handleRoot() {
-        const url = new URL(request.originalUrl, 'http://localhost')
-        const joinCode = url.searchParams.get('join')
-        if (joinCode !== null) {
-          const result = yield* auth.verifyInviteCode(extractMeta(request), joinCode).pipe(Effect.option)
-          const redirect = HttpServerResponse.redirect('/', { status: 302 })
-          return Option.match(result, {
-            onNone: () => redirect,
-            onSome: (ok) => withOptionalSetCookie(redirect, ok.cookieHeader),
-          })
+    const rooms = yield* Rooms
+    const config = yield* ServerConfig
+    yield* router.add('GET', '/api/join', joinLink(rooms, config))
+    yield* router.add('POST', '/api/rooms', (request) =>
+      Effect.gen(function* createRoom() {
+        const { auth } = yield* resolveRoom(rooms, request)
+        const meta = extractMeta(request)
+        if (!(yield* auth.isCaller(meta))) {
+          return jsonResponse({ error: 'Caller required' }, 401)
         }
-        return HttpServerResponse.redirect('/', { status: 302 })
-      })
+        const room = newRoom()
+        yield* rooms.create(room)
+        const created = yield* AuthService.forRoom(room).pipe(Effect.provideService(ServerConfig, config))
+        const result = yield* created.verifyCallerPin(meta, room.callerPin)
+        return withOptionalSetCookie(jsonResponse(room), result.cookieHeader)
+      }).pipe(Effect.catch(errorResponse))
     )
-
     yield* router.add('GET', '/api/auth/status', (request) =>
-      auth.statusFor(extractMeta(request)).pipe(Effect.map((status) => jsonResponse(status)))
+      Effect.gen(function* status() {
+        const { auth } = yield* resolveRoom(rooms, request)
+        return jsonResponse(yield* auth.statusFor(extractMeta(request)))
+      }).pipe(Effect.catch(errorResponse))
     )
 
     yield* router.add('POST', '/api/auth/caller', (request) =>
       Effect.gen(function* handleCallerAuth() {
+        const { auth } = yield* resolveRoom(rooms, request)
         const body = yield* HttpServerRequest.schemaBodyJson(PinBody).pipe(
           Effect.mapError(() => ({ status: 400, message: 'Invalid request' }))
         )
         const result = yield* auth.verifyCallerPin(extractMeta(request), body.pin)
         return withOptionalSetCookie(jsonResponse(result.status), result.cookieHeader)
-      }).pipe(Effect.catch((error) => Effect.succeed(jsonResponse({ error: error.message }, error.status))))
+      }).pipe(Effect.catch(errorResponse))
     )
 
     yield* router.add('POST', '/api/auth/join', (request) =>
@@ -79,45 +132,48 @@ export const BingoRoutes = HttpRouter.use((router) =>
         const body = yield* HttpServerRequest.schemaBodyJson(InviteBody).pipe(
           Effect.mapError(() => ({ status: 400, message: 'Invalid request' }))
         )
-        const result = yield* auth.verifyInviteCode(extractMeta(request), body.code)
-        return withOptionalSetCookie(jsonResponse(result.status), result.cookieHeader)
-      }).pipe(Effect.catch((error) => Effect.succeed(jsonResponse({ error: error.message }, error.status))))
+        const result = yield* join(rooms, config, request, body.code)
+        return withOptionalSetCookie(jsonResponse({ ...result.status, roomId: result.roomId }), result.cookieHeader)
+      }).pipe(Effect.catch(errorResponse))
     )
 
     yield* router.add('POST', '/api/auth/logout', (request) =>
       Effect.gen(function* handleLogout() {
+        const { auth } = yield* resolveRoom(rooms, request)
         const meta = extractMeta(request)
         const clearedCookie = yield* auth.clearCallerCookie(meta)
         const status = yield* auth.statusFor({
           ...meta,
-          cookies: { ...meta.cookies, bingo_caller: undefined },
+          cookies: { ...meta.cookies, [auth.callerCookieName]: undefined },
         })
         return HttpServerResponse.setHeader(jsonResponse(status), 'set-cookie', clearedCookie)
-      })
+      }).pipe(Effect.catch(errorResponse))
     )
 
     yield* router.add('POST', '/api/rpc', (request) =>
       Effect.gen(function* handleGameRpc() {
+        const { auth, store } = yield* resolveRoom(rooms, request)
         const meta = extractMeta(request)
         const handlers = GameRpc.toLayer({
           readGame: () =>
             Effect.flatMap(auth.isViewer(meta), (allowed) =>
               allowed ? store.read : Effect.fail('InviteRequired' as const)
             ),
-          saveGame: ({ game }) =>
+          saveGame: ({ game, patternOnly }) =>
             Effect.flatMap(auth.isCaller(meta), (allowed) =>
-              allowed ? store.write(game) : Effect.fail('CallerRequired' as const)
+              allowed ? store.write(game, patternOnly) : Effect.fail('CallerRequired' as const)
             ),
         })
         const handle = yield* RpcServer.toHttpEffect(GameRpc).pipe(
           Effect.provide([handlers, RpcSerialization.layerJson])
         )
         return yield* handle
-      })
+      }).pipe(Effect.catch(errorResponse))
     )
 
     yield* router.add('GET', '/api/events', (request) =>
       Effect.gen(function* handleEvents() {
+        const { auth, store } = yield* resolveRoom(rooms, request)
         const allowed = yield* auth.isViewer(extractMeta(request))
         if (!allowed) {
           return jsonResponse({ error: 'Room code required' }, 401)
@@ -131,8 +187,10 @@ export const BingoRoutes = HttpRouter.use((router) =>
           },
         })
       }).pipe(
-        Effect.catchTag('TooManyListenersError', () =>
-          Effect.succeed(jsonResponse({ error: 'Too many live listeners' }, 503))
+        Effect.catch((error) =>
+          'status' in error
+            ? errorResponse(error)
+            : Effect.succeed(jsonResponse({ error: 'Too many live listeners' }, 503))
         )
       )
     )

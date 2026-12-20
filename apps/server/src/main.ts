@@ -8,7 +8,6 @@ import * as HttpRouter from 'effect/http/HttpRouter'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 
-import { AuthService } from './auth'
 import { ServerConfig } from './config'
 import { BingoRoutes } from './routes'
 import { SQLiteLive } from './sqlite'
@@ -53,7 +52,7 @@ const HttpServerLive = Layer.unwrap(
   })
 )
 
-const ServicesLive = Layer.mergeAll(TelemetryLive, SQLiteLive, AuthService.layer, StartupBanner, HttpServerLive).pipe(
+const ServicesLive = Layer.mergeAll(TelemetryLive, SQLiteLive, StartupBanner, HttpServerLive).pipe(
   Layer.provideMerge(ServerConfig.layer)
 )
 

@@ -309,7 +309,18 @@ export type AuthStatus = typeof AuthStatus.Type
 
 export const AuthStatusJsonString = Schema.fromJsonString(AuthStatus)
 
+export const CreatedRoom = Schema.Struct({
+  roomId: Schema.String,
+  inviteCode: Schema.String,
+  callerPin: Schema.String,
+})
+export type CreatedRoom = typeof CreatedRoom.Type
+
+export const JoinedRoom = Schema.Struct({ ...AuthStatus.fields, roomId: Schema.String })
+export type JoinedRoom = typeof JoinedRoom.Type
+
 export const SharedGameState = Schema.Struct({
+  revision: Schema.optional(Schema.Number),
   calledNumbers: Schema.Array(Schema.Number),
   patternId: GamePatternId,
   customPatternMask: Schema.Array(Schema.Boolean),

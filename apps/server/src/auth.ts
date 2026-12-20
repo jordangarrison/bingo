@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
 
-import type { AuthStatus } from '@bingo/domain'
+import type { AuthStatus, CreatedRoom } from '@bingo/domain'
 import * as Clock from 'effect/Clock'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
@@ -51,6 +51,7 @@ const formatCookie = (name: string, value: string, maxAgeSeconds: number, secure
 }
 
 export interface AuthServiceShape {
+  readonly callerCookieName: string
   readonly isCaller: (meta: AuthRequestMeta) => Effect.Effect<boolean>
   readonly isViewer: (meta: AuthRequestMeta) => Effect.Effect<boolean>
   readonly statusFor: (meta: AuthRequestMeta) => Effect.Effect<AuthStatus>
@@ -60,13 +61,17 @@ export interface AuthServiceShape {
 }
 
 export class AuthService extends Context.Service<AuthService, AuthServiceShape>()('bingo/AuthService') {
-  public static readonly make = Effect.gen(function* makeAuthService() {
-    const config = yield* ServerConfig
+  public static readonly forRoom = Effect.fnUntraced(function* makeAuthService(room?: CreatedRoom) {
+    const family = yield* ServerConfig
+    const config = room ? { ...family, inviteCode: Option.some(room.inviteCode), callerPin: room.callerPin } : family
+    const suffix = room ? `_${room.roomId}` : ''
+    const callerCookieName = CALLER_COOKIE_NAME + suffix
+    const viewerCookieName = VIEWER_COOKIE_NAME + suffix
     const attemptsRef = yield* Ref.make(HashMap.empty<string, RateLimitEntry>())
     const inviteRequired = Option.isSome(config.inviteCode)
 
     const signToken = (role: 'caller' | 'viewer'): string => {
-      const sig = createHmac('sha256', config.sessionSecret).update(`bingo:${role}:v1`).digest('hex')
+      const sig = createHmac('sha256', config.sessionSecret).update(`bingo:${role}:v1${suffix}`).digest('hex')
       return `${role}.${sig}`
     }
 
@@ -74,7 +79,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
     const viewerToken = signToken('viewer')
 
     const checkCallerSync = (meta: AuthRequestMeta): boolean => {
-      const token = meta.cookies[CALLER_COOKIE_NAME]
+      const token = meta.cookies[callerCookieName]
       return token !== undefined && token.length > 0 && safeEqual(token, callerToken)
     }
 
@@ -82,7 +87,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
       if (!inviteRequired || checkCallerSync(meta)) {
         return true
       }
-      const token = meta.cookies[VIEWER_COOKIE_NAME]
+      const token = meta.cookies[viewerCookieName]
       return token !== undefined && token.length > 0 && safeEqual(token, viewerToken)
     }
 
@@ -146,7 +151,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
       }
       yield* clearFailures(meta.clientIp)
       return {
-        cookieHeader: Option.some(formatCookie(CALLER_COOKIE_NAME, callerToken, COOKIE_MAX_AGE_SECONDS, meta.secure)),
+        cookieHeader: Option.some(formatCookie(callerCookieName, callerToken, COOKIE_MAX_AGE_SECONDS, meta.secure)),
         status: {
           callerAuthenticated: true,
           viewerAuthenticated: true,
@@ -176,7 +181,7 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
       }
       yield* clearFailures(meta.clientIp)
       return {
-        cookieHeader: Option.some(formatCookie(VIEWER_COOKIE_NAME, viewerToken, COOKIE_MAX_AGE_SECONDS, meta.secure)),
+        cookieHeader: Option.some(formatCookie(viewerCookieName, viewerToken, COOKIE_MAX_AGE_SECONDS, meta.secure)),
         status: {
           callerAuthenticated: checkCallerSync(meta),
           viewerAuthenticated: true,
@@ -186,10 +191,11 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
     })
 
     const clearCallerCookie = Effect.fn('bingo.auth.clearCallerCookie')(function* clearCookie(meta: AuthRequestMeta) {
-      return yield* Effect.succeed(formatCookie(CALLER_COOKIE_NAME, '', 0, meta.secure))
+      return yield* Effect.succeed(formatCookie(callerCookieName, '', 0, meta.secure))
     })
 
     return {
+      callerCookieName,
       isCaller,
       isViewer,
       statusFor,
@@ -199,5 +205,6 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
     }
   })
 
+  public static readonly make = this.forRoom()
   public static readonly layer: Layer.Layer<AuthService, never, ServerConfig> = Layer.effect(this, this.make)
 }

@@ -5,7 +5,6 @@ import { FetchHttpClient, HttpRouter, HttpServer } from 'effect/http'
 import * as Layer from 'effect/Layer'
 import { describe, expect, it } from 'vitest'
 
-import { AuthService } from '../apps/server/src/auth'
 import { ServerConfig } from '../apps/server/src/config'
 import { BingoRoutes } from '../apps/server/src/routes'
 import { SQLiteLive } from '../apps/server/src/sqlite'
@@ -21,7 +20,7 @@ describe('game RPC', () => {
       )
     )
     const app = HttpRouter.toWebHandler(
-      BingoRoutes.pipe(Layer.provide([AuthService.layer, SQLiteLive, HttpServer.layerServices]), Layer.provide(config)),
+      BingoRoutes.pipe(Layer.provide([SQLiteLive, HttpServer.layerServices]), Layer.provide(config)),
       { disableLogger: true }
     )
     const session = { cookie: '' }
@@ -51,8 +50,8 @@ describe('game RPC', () => {
       session.cookie = cookie
       const saved = yield* client.saveGame({ game })
       session.cookie = ''
-      expect(saved).toEqual(game)
-      expect(yield* client.readGame()).toEqual(game)
+      expect(saved).toEqual({ ...game, revision: 1 })
+      expect(yield* client.readGame()).toEqual(saved)
     })
     // oxlint-disable-next-line no-restricted-properties -- Run the client and close the test database.
     await Effect.runPromise(
