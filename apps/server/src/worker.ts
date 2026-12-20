@@ -131,6 +131,7 @@ export default {
     headers.set('x-forwarded-for', headers.get('cf-connecting-ip') ?? 'local')
     headers.set('x-forwarded-proto', url.protocol.slice(0, -1))
     return env.ROOM.getByName(roomId || familyName).fetch(url.href, {
+      // Following a join redirect here sends / back to the API-only room and loses the viewer cookie.
       redirect: 'manual',
       method: request.method,
       headers,

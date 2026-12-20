@@ -8,7 +8,7 @@ export default defineConfig({
     port: 5173,
     allowedHosts: true,
     proxy: {
-      '^/[?]join=': {
+      '^/[?](?:[^&]*&)*join(?:=|&|$)': {
         target: 'http://127.0.0.1:4173',
         changeOrigin: true,
         rewrite: (path) => path.replace('/', '/api/join'),
