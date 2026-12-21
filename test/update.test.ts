@@ -17,6 +17,19 @@ const makeInitialModel = (callerAuthenticated = true) =>
   }).model
 
 describe('bingo update state machine', () => {
+  it('only requests host links as a main caller and hides late responses after locking', () => {
+    const request = Message.ClickedIssueHostLink()
+    expect(update(makeInitialModel(false), request).commands).toBeUndefined()
+    expect(update({ ...makeInitialModel(), roomId: 'other' }, request).commands).toBeUndefined()
+    const pending = update(makeInitialModel(), request)
+    expect(pending.commands).toHaveLength(1)
+    expect(update(pending.model, request).commands).toBeUndefined()
+    const issued = Message.HostLinkIssued({ url: 'https://example.org/#host=test' })
+    expect(update(pending.model, issued).model.hostLink).toBe(issued.url)
+    const locked = update(pending.model, Message.ClickedLockCaller()).model
+    expect(update(locked, issued).model.hostLink).toBeNull()
+  })
+
   it('keeps pending calls when the caller renames a room', () => {
     const draft = { ...makeInitialModel(), nameDraft: 'Snow Day' }
     expect(update({ ...draft, callerAuthenticated: false }, Message.SubmittedRoomName()).commands).toBeUndefined()

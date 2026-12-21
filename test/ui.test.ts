@@ -9,6 +9,46 @@ import { Message } from '../apps/web/src/message'
 import { inviteQrSource } from '../apps/web/src/view/invite-qr'
 
 describe('Effect UI', () => {
+  it('waits for confirmation before exchanging a host link for the caller details', async ({ onTestFinished }) => {
+    const token = crypto.randomUUID()
+    const room = { roomId: 'example', inviteCode: 'test', callerPin: crypto.randomUUID(), singleRoom: true }
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(room))
+    window.history.replaceState(null, '', `/#host=${token}`)
+    const root = document.createElement('div')
+    document.body.append(root)
+    onTestFinished(() => {
+      fetchMock.mockRestore()
+      window.history.replaceState(null, '', '/')
+      root.remove()
+    })
+    const program = Effect.gen(function* host() {
+      yield* BrowserHost.mountEffect(
+        Bingo,
+        {
+          maybePrefs: Option.none(),
+          maybeGame: Option.none(),
+          initialPrintBaseSeed: 1234,
+          authStatus: { callerAuthenticated: false, viewerAuthenticated: false, inviteRequired: true },
+        },
+        root
+      )
+      expect(root.textContent).toContain('Create my room')
+      expect(fetchMock).not.toHaveBeenCalled()
+      root.querySelector('button')?.click()
+      yield* Effect.tryPromise(() => expect.poll(() => root.querySelector('figure img')).not.toBeNull())
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/host-links/redeem',
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ token }) })
+      )
+      expect(window.location.hash).toBe('')
+      expect(window.location.search).toBe('?room=example')
+      expect(root.querySelector('a[target]')?.getAttribute('href')).toBe('/?room=example&view=caller')
+      expect(root.textContent).toContain(room.callerPin)
+    })
+    // oxlint-disable-next-line no-restricted-properties -- Run the mounted UI in a scoped test.
+    await Effect.runPromise(Effect.scoped(program))
+  })
+
   it.each([true, false])('shows the name and limits editing to callers (caller=%s)', async (callerAuthenticated) => {
     const root = document.createElement('div')
     document.body.append(root)

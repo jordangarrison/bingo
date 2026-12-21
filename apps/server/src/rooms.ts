@@ -6,10 +6,12 @@ import type * as Effect from 'effect/Effect'
 import type * as Option from 'effect/Option'
 
 import type { AuthServiceShape } from './auth'
+import type { hostLinks } from './host-links'
 import type { RoomCreationFailed } from './rooms.errors'
 import type { GameStoreShape } from './store'
 
 export interface Room {
+  readonly singleRoom?: boolean | undefined
   readonly auth: AuthServiceShape
   readonly store: GameStoreShape
 }
@@ -17,6 +19,7 @@ export interface Room {
 export class Rooms extends Context.Service<
   Rooms,
   {
+    readonly hostLinks: ReturnType<typeof hostLinks>
     readonly find: (roomId: string) => Effect.Effect<Option.Option<Room>>
     readonly create: (room: CreatedRoom) => Effect.Effect<void, RoomCreationFailed>
   }

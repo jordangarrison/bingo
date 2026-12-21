@@ -37,6 +37,22 @@ describe('Worker invites', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ pin }),
     })
+    const issued = await worker.fetch('/api/host-links', {
+      method: 'POST',
+      headers: { cookie: login.headers.get('set-cookie')?.split(';')[0] ?? '' },
+    })
+    expect(issued.status).toBe(200)
+    const body = await issued.text()
+    const redeem = () =>
+      worker.fetch('/api/host-links/redeem', { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+    const hosted = await redeem()
+    expect(hosted.status).toBe(200)
+    await expect(redeem()).resolves.toMatchObject({ status: 410 })
+    const guestRoom = Schema.decodeUnknownSync(CreatedRoom)(await hosted.json())
+    const guestCookie = hosted.headers.get('set-cookie')?.split(';')[0] ?? ''
+    await expect(
+      worker.fetch(`/api/rooms?room=${guestRoom.roomId}`, { method: 'POST', headers: { cookie: guestCookie } })
+    ).resolves.toMatchObject({ status: 403 })
     const created = await worker.fetch('/api/rooms', {
       method: 'POST',
       headers: { cookie: login.headers.get('set-cookie')?.split(';')[0] ?? '' },

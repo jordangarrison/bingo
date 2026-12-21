@@ -333,6 +333,7 @@ export const printCardSeeds = (baseSeed: number, count: number): readonly number
   Array.makeBy(count, (offset) => baseSeed + offset * 7919)
 
 export const AuthStatus = Schema.Struct({
+  singleRoom: Schema.optional(Schema.Boolean),
   callerAuthenticated: Schema.Boolean,
   viewerAuthenticated: Schema.Boolean,
   inviteRequired: Schema.Boolean,
@@ -342,6 +343,7 @@ export type AuthStatus = typeof AuthStatus.Type
 export const AuthStatusJsonString = Schema.fromJsonString(AuthStatus)
 
 export const CreatedRoom = Schema.Struct({
+  singleRoom: Schema.optional(Schema.Boolean),
   roomId: Schema.String,
   inviteCode: Schema.String,
   callerPin: Schema.String,

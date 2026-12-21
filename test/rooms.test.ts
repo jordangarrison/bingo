@@ -66,6 +66,50 @@ const openServer = (path = ':memory:') => {
 }
 
 describe('room boundaries', () => {
+  it('persists one-time invitations and confines guest callers to their room', async () => {
+    const directory = mkdtempSync(nodePath.join(tmpdir(), 'bingo-'))
+    onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+    const path = nodePath.join(directory, 'bingo.db')
+    const first = openServer(path)
+    const owner = cookie(await first.request('auth/caller', '', { pin }))
+    const viewer = cookie(await first.request('auth/join', '', { code: familyCode }))
+    await expect(first.request('host-links', viewer, null)).resolves.toMatchObject({ status: 401 })
+    const issued = await first.request('host-links', owner, null)
+    expect(issued.headers.get('cache-control')).toBe('no-store')
+    const ticket = await issued.json()
+    await first.dispose()
+    const { request } = openServer(path)
+    const redeem = () => request('host-links/redeem', '', ticket)
+    const responses = await Promise.all([redeem(), redeem()])
+    expect(responses.map((r) => r.status).toSorted()).toEqual([200, 410])
+    const accepted = responses.find((r) => r.ok)
+    if (!accepted) {
+      throw new Error('No successful redemption')
+    }
+    const guest = cookie(accepted)
+    const room = Schema.decodeUnknownSync(CreatedRoom)(await accepted.json())
+    const q = `?room=${room.roomId}`
+    const mainStatus = await request('auth/status', guest)
+    await expect(mainStatus.json()).resolves.toMatchObject({
+      callerAuthenticated: false,
+      viewerAuthenticated: false,
+    })
+    const guestStatus = await request(`auth/status${q}`, guest)
+    await expect(guestStatus.json()).resolves.toMatchObject({
+      callerAuthenticated: true,
+      singleRoom: true,
+    })
+    await expect(request(`host-links${q}`, guest, null)).resolves.toMatchObject({ status: 403 })
+    await expect(request(`rooms${q}`, guest, null)).resolves.toMatchObject({ status: 403 })
+    await expect(request('host-links/redeem', '', { token: room.inviteCode })).resolves.toMatchObject({ status: 410 })
+    const expiring = await request('host-links', owner, null)
+    const expired = await expiring.json()
+    const db = new DatabaseSync(path)
+    db.exec('UPDATE host_links SET expires=0')
+    db.close()
+    await expect(request('host-links/redeem', '', expired)).resolves.toMatchObject({ status: 410 })
+  })
+
   it('reports a room storage failure without exposing database details or signing in', async () => {
     const directory = mkdtempSync(nodePath.join(tmpdir(), 'bingo-'))
     onTestFinished(() => rmSync(directory, { recursive: true, force: true }))

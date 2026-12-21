@@ -13,8 +13,53 @@ const button = 'rounded-xl font-bold px-4 py-3 text-center disabled:opacity-50'
 const secondary = `theme-btn-secondary border ${button}`
 const primary = `theme-btn-primary ${button}`
 
+const shareHosting = (model: Model, h: Html.H<Message>) =>
+  h.section.class('flex flex-col gap-3 border-t pt-4 mt-2').children(
+    h.h3.class('font-display text-xl font-bold').children('Invite someone to host'),
+    h.p
+      .class('theme-text-muted text-sm')
+      .children('Anyone with this link can start one separate game within 24 hours. Share it privately.'),
+    ...(model.hostLink
+      ? [
+          h.input
+            .attr('aria-label', 'Single-use host link')
+            .attr('readonly', '')
+            .class('theme-tile border rounded-xl p-3 select-all')
+            .value(model.hostLink),
+          h.button
+            .class(secondary)
+            .on('click', Message.ClickedCopyHostLink())
+            .children(model.hostCopied ? 'Host link copied' : 'Copy host link'),
+          ...(model.hostCopied === false
+            ? [h.p.attr('role', 'status').children('Select and copy the link above.')]
+            : []),
+          h.button.class('text-sm underline').on('click', Message.DismissedHostLink()).children('Hide link'),
+        ]
+      : [
+          h.button
+            .class(secondary)
+            .disabled(model.issuingLink)
+            .on('click', Message.ClickedIssueHostLink())
+            .children(model.issuingLink ? 'Creating link…' : 'Create host link'),
+        ])
+  )
+
 const creationPanel = (model: Model, h: Html.H<Message>) => {
-  if (!model.callerAuthenticated) {
+  if (model.hostToken !== null && Option.isNone(model.createdRoom)) {
+    return h.div.class('flex flex-col gap-4').children(
+      h.h1.class('font-display text-3xl font-bold').children('Host a game'),
+      h.p.children('Create your own Bingo room. You’ll get a caller PIN and a QR code to share with players.'),
+      h.p.class('theme-text-muted text-sm').children('This link works once. Save your room details after you start.'),
+      h.button
+        .class(primary)
+        .disabled(model.creatingRoom)
+        .on('click', Message.ClickedCreateRoom())
+        .children(model.creatingRoom ? 'Creating room…' : 'Create my room'),
+      ...Option.toArray(Option.map(model.roomError, (reason) => h.p.attr('role', 'alert').children(reason))),
+      h.a.attr('href', '/').class('text-center underline').children('Back to Bingo')
+    )
+  }
+  if (!model.callerAuthenticated && model.hostToken === null) {
     return h.div.class('flex flex-col gap-3').children(
       h.h2.class('font-display text-2xl font-bold').children('Host another game'),
       h.p.class('theme-text-muted').children('Unlock the caller controls to create a separate room.'),
@@ -36,7 +81,8 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
           .disabled(model.creatingRoom)
           .on('click', Message.ClickedCreateRoom())
           .children(model.creatingRoom ? 'Creating room…' : 'Create room'),
-        ...Option.toArray(Option.map(model.roomError, (reason) => h.p.attr('role', 'alert').children(reason)))
+        ...Option.toArray(Option.map(model.roomError, (reason) => h.p.attr('role', 'alert').children(reason))),
+        ...(model.roomId === '' ? [shareHosting(model, h)] : [])
       ),
     onSome: (room) =>
       h.div.class('flex flex-col gap-3').children(
@@ -64,7 +110,10 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
           .class(primary)
           .attr('target', '_blank')
           .attr('rel', 'noopener')
-          .attr('href', roomUrl('/', room.roomId))
+          .attr(
+            'href',
+            model.hostToken === null ? roomUrl('/', room.roomId) : `${roomUrl('/', room.roomId)}&view=caller`
+          )
           .children('Open room in a new tab ↗'),
         inviteQr(inviteUrl(room.inviteCode), h),
         h.button.class(secondary).on('click', Message.ClickedCopyInvite()).children('Copy player link'),
@@ -77,13 +126,25 @@ const creationPanel = (model: Model, h: Html.H<Message>) => {
               onSome: (copied) => (copied ? 'Player link copied.' : `Copy this link: ${inviteUrl(room.inviteCode)}`),
             })
           ),
-        h.button
-          .class('text-sm font-semibold underline py-2')
-          .on('click', Message.DismissedRoomDetails())
-          .children('I saved the codes. Hide them.')
+        model.hostToken === null
+          ? h.button
+              .class('text-sm font-semibold underline py-2')
+              .on('click', Message.DismissedRoomDetails())
+              .children('I saved the codes. Hide them.')
+          : h.a
+              .class(secondary)
+              .attr('href', `${roomUrl('/', room.roomId)}&view=caller`)
+              .children('I saved the codes. Start calling')
       ),
   })
 }
+
+export const hostLanding = (model: Model, h: Html.H<Message>): View.Content<Message> =>
+  h.main
+    .class('theme-page min-h-screen px-4 py-8')
+    .children(
+      h.section.class('theme-surface mx-auto max-w-md rounded-2xl border p-6').children(creationPanel(model, h))
+    )
 
 const nameForm = (model: Model, h: Html.H<Message>) => {
   const name = model.nameDraft ?? model.syncedGame.roomName ?? ''
@@ -128,5 +189,10 @@ export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Conte
       ...(model.callerAuthenticated ? [nameForm(model, h)] : []),
       h.div
         .class('grid md:grid-cols-2 gap-5 items-start')
-        .children(h.section.class('theme-surface rounded-2xl border p-6').children(creationPanel(model, h)), joinForm)
+        .children(
+          ...(model.singleRoom
+            ? []
+            : [h.section.class('theme-surface rounded-2xl border p-6').children(creationPanel(model, h))]),
+          joinForm
+        )
     )

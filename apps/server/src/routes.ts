@@ -96,24 +96,60 @@ export const BingoRoutes = HttpRouter.use((router) =>
     const rooms = yield* Rooms
     const config = yield* ServerConfig
     yield* router.add('GET', '/api/join', joinLink(rooms, config))
-    yield* router.add('POST', '/api/rooms', (request) =>
-      Effect.gen(function* createRoom() {
+    yield* router.add('POST', '/api/host-links', (request) =>
+      Effect.gen(function* issueHostLink() {
+        if (requestedRoom(requestUrl(request)) !== '') {
+          return jsonResponse({ error: 'Main room required' }, 403)
+        }
         const { auth } = yield* resolveRoom(rooms, request)
-        const meta = extractMeta(request)
-        if (!(yield* auth.isCaller(meta))) {
+        if (!(yield* auth.isCaller(extractMeta(request)))) {
           return jsonResponse({ error: 'Caller required' }, 401)
         }
-        const room = newRoom()
+        return HttpServerResponse.setHeader(
+          jsonResponse({ token: yield* rooms.hostLinks.issue() }),
+          'cache-control',
+          'no-store'
+        )
+      }).pipe(Effect.catch(errorResponse))
+    )
+    const create = (request: HttpServerRequest.HttpServerRequest, redeem: boolean) =>
+      Effect.gen(function* createRoom() {
+        const meta = extractMeta(request)
+        if (redeem) {
+          if (requestedRoom(requestUrl(request)) !== '') {
+            return jsonResponse({ error: 'Invalid room' }, 400)
+          }
+          const body = yield* HttpServerRequest.schemaBodyJson(Schema.Struct({ token: Schema.String })).pipe(
+            Effect.mapError(() => ({ status: 400, message: 'Invalid host link' }))
+          )
+          if (!(yield* rooms.hostLinks.redeem(body.token))) {
+            return jsonResponse({ error: 'Host link expired or used' }, 410)
+          }
+        } else {
+          const { auth, singleRoom } = yield* resolveRoom(rooms, request)
+          if (!(yield* auth.isCaller(meta))) {
+            return jsonResponse({ error: 'Caller required' }, 401)
+          }
+          if (singleRoom) {
+            return jsonResponse({ error: 'This caller can only host their own room' }, 403)
+          }
+        }
+        const room = redeem ? { ...newRoom(), singleRoom: true } : newRoom()
         yield* rooms.create(room)
         const created = yield* AuthService.forRoom(room).pipe(Effect.provideService(ServerConfig, config))
         const result = yield* created.verifyCallerPin(meta, room.callerPin)
-        return withOptionalSetCookie(jsonResponse(room), result.cookieHeader)
+        return withOptionalSetCookie(
+          HttpServerResponse.setHeader(jsonResponse(room), 'cache-control', 'no-store'),
+          result.cookieHeader
+        )
       }).pipe(Effect.catch(errorResponse))
-    )
+    yield* router.add('POST', '/api/rooms', (request) => create(request, false))
+    yield* router.add('POST', '/api/host-links/redeem', (request) => create(request, true))
     yield* router.add('GET', '/api/auth/status', (request) =>
-      Effect.gen(function* status() {
-        const { auth } = yield* resolveRoom(rooms, request)
-        return jsonResponse(yield* auth.statusFor(extractMeta(request)))
+      Effect.gen(function* readStatus() {
+        const { auth, singleRoom } = yield* resolveRoom(rooms, request)
+        const status = yield* auth.statusFor(extractMeta(request))
+        return jsonResponse(singleRoom ? { ...status, singleRoom: true } : status)
       }).pipe(Effect.catch(errorResponse))
     )
 

@@ -9,7 +9,7 @@ import type { ActiveTab, Model, ThemeId } from '../model'
 import { callerView } from './caller'
 import { liveView, tvView } from './live'
 import { printView } from './print'
-import { roomPanel, roomLabel } from './rooms'
+import { hostLanding, roomPanel, roomLabel } from './rooms'
 
 const TABS: readonly { readonly id: ActiveTab; readonly label: string }[] = [
   { id: 'live', label: 'Live board' },
@@ -64,6 +64,9 @@ const renderInviteGate = (model: Model, h: Html.H<Message>) =>
   )
 
 export const view = (model: Model, h: Html.H<Message>): View.Content<Message> => {
+  if (model.hostToken !== null) {
+    return hostLanding(model, h)
+  }
   const gated = model.inviteRequired && !model.viewerAuthenticated
 
   const content = gated
