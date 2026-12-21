@@ -9,6 +9,7 @@ import * as Schema from 'effect/Schema'
 
 import { AuthService } from './auth'
 import { ServerConfigLayer } from './config'
+import { hostLinks } from './host-links'
 import { Rooms, invitedRoom, requestedRoom } from './rooms'
 import { RoomCreationFailed } from './rooms.errors'
 import { BingoRoutes, InviteBody } from './routes'
@@ -77,7 +78,11 @@ export class BingoRoom {
         )
         const id = family ? '' : credentials?.roomId
         return {
-          find: (roomId: string) => Effect.succeed(roomId === id ? Option.some({ auth, store }) : Option.none()),
+          hostLinks: hostLinks((sql, ...args) => ctx.storage.sql.exec(sql, ...args).toArray().length > 0),
+          find: (roomId: string) =>
+            Effect.succeed(
+              roomId === id ? Option.some({ auth, store, singleRoom: credentials?.singleRoom }) : Option.none()
+            ),
           create: (room: CreatedRoom) => initialize(env, room),
         }
       })

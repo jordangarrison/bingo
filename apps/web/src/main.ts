@@ -68,11 +68,21 @@ export const init = (loadedFlags: Flags): Required<Transition> => {
   }))
 
   const model: Model = {
-    activeTab: 'live',
+    activeTab:
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('view') === 'caller' &&
+      loadedFlags.authStatus.callerAuthenticated
+        ? 'caller'
+        : 'live',
     nameDraft: null,
     nameError: null,
     renaming: false,
     roomId: currentRoom(),
+    singleRoom: loadedFlags.authStatus.singleRoom ?? false,
+    hostToken: typeof window === 'undefined' ? null : new URLSearchParams(window.location.hash.slice(1)).get('host'),
+    hostLink: null,
+    issuingLink: false,
+    hostCopied: null,
     createdRoom: Option.none(),
     creatingRoom: false,
     roomError: Option.none(),

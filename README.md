@@ -10,6 +10,12 @@ Unlock **Caller**, then select **Rooms → Create room**. Save the new room code
 
 Callers can set a room name in **Rooms**. The live board and **TV mode** show the name to everyone in that room. To share a newly created room, let players scan the QR code or download it before hiding the codes. The QR code contains only the player link.
 
+## Invite someone to host
+
+In the main room, unlock **Caller** and open **Rooms → Create host link**. Copy the link and send it privately. Anyone who has it can claim it once within 24 hours. Hiding the link does not revoke it.
+
+The recipient selects **Create my room**, saves the new caller PIN and player link, then selects **Start calling**. They can manage that room and share its player QR code. They cannot use its credentials to create more rooms or access the main room. Opening the link alone does not claim it. If the claim is interrupted after redemption, issue a fresh link.
+
 ## Deploy to Cloudflare
 
 GitHub Actions deploys production on pushes to `main`. See [deployment setup](docs/ci.md) for environment secrets, PR previews and cleanup. The steps below also support a manual deployment.

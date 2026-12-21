@@ -10,6 +10,7 @@ import * as Schema from 'effect/Schema'
 
 import { AuthService } from './auth'
 import { ServerConfig } from './config'
+import { hostLinks } from './host-links'
 import { Rooms } from './rooms'
 import type { Room } from './rooms'
 import { RoomCreationFailed } from './rooms.errors'
@@ -105,15 +106,18 @@ export const SQLiteRoomsLayer = Layer.effect(
     if (!db.prepare("SELECT 1 FROM pragma_table_info('game_state') WHERE name = 'revision'").get()) {
       db.exec('ALTER TABLE game_state ADD COLUMN revision INTEGER NOT NULL DEFAULT 0')
     }
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('rooms') WHERE name = 'single_room'").get()) {
+      db.exec('ALTER TABLE rooms ADD COLUMN single_room INTEGER NOT NULL DEFAULT 0')
+    }
     const initial = defaultGameState()
     const mask = JSON.stringify(initial.customPatternMask)
     db.prepare(`INSERT OR IGNORE INTO game_state (id,called_numbers,pattern_id,custom_pattern_mask,updated_at)
       VALUES(1,'[]',?,?,CURRENT_TIMESTAMP)`).run(initial.patternId, mask)
     const insert =
-      db.prepare(`INSERT INTO rooms (id,invite_code,caller_pin,called_numbers,pattern_id,custom_pattern_mask,updated_at)
-      VALUES(?,?,?,'[]',?,?,CURRENT_TIMESTAMP)`)
+      db.prepare(`INSERT INTO rooms (id,invite_code,caller_pin,single_room,called_numbers,pattern_id,custom_pattern_mask,updated_at)
+      VALUES(?,?,?,?,'[]',?,?,CURRENT_TIMESTAMP)`)
     const credentials = db.prepare(
-      'SELECT id AS roomId, invite_code AS inviteCode, caller_pin AS callerPin FROM rooms WHERE id = ?'
+      'SELECT id AS roomId, invite_code AS inviteCode, caller_pin AS callerPin, single_room FROM rooms WHERE id = ?'
     )
     const family = { auth: yield* AuthService.make, store: yield* makeStorage(db, 'game_state')(1) }
     const makeStore = makeStorage(db, 'rooms')
@@ -135,6 +139,7 @@ export const SQLiteRoomsLayer = Layer.effect(
         const room = Schema.decodeUnknownSync(CreatedRoom)(row)
         const load = yield* Effect.cached(
           Effect.all({
+            singleRoom: Effect.succeed(row.single_room === 1),
             auth: AuthService.forRoom(room).pipe(Effect.provideService(ServerConfig, config)),
             store: makeStore(id),
           })
@@ -143,11 +148,12 @@ export const SQLiteRoomsLayer = Layer.effect(
         return Option.some(yield* load)
       })
     return {
+      hostLinks: hostLinks((sql, ...args) => db.prepare(sql).get(...args) !== undefined),
       find,
       create: (room: CreatedRoom) =>
         Effect.try({
           try: () => {
-            insert.run(room.roomId, room.inviteCode, room.callerPin, initial.patternId, mask)
+            insert.run(room.roomId, room.inviteCode, room.callerPin, room.singleRoom ? 1 : 0, initial.patternId, mask)
           },
           catch: () => new RoomCreationFailed(),
         }),

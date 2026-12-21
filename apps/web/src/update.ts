@@ -20,7 +20,7 @@ import {
 } from './command'
 import { Message } from './message'
 import type { Model } from './model'
-import { CreateRoom, CopyInvite } from './room'
+import { CreateRoom, CopyInvite, CopyHostLink, IssueHostLink } from './room'
 
 export interface Transition {
   model: Model
@@ -68,6 +68,8 @@ export const update = (model: Model, message: Message): Transition =>
         ? {
             ...model,
             callerAuthenticated: false,
+            hostLink: null,
+            issuingLink: false,
             createdRoom: Option.none(),
             renaming: false,
             nameDraft: null,
@@ -75,22 +77,55 @@ export const update = (model: Model, message: Message): Transition =>
           }
         : { ...model, renaming: false, nameError: 'Could not save the room name. Please try again.' },
     }),
-    ClickedCreateRoom: () => {
-      if (!model.callerAuthenticated || model.creatingRoom || Option.isSome(model.createdRoom)) {
+    ClickedIssueHostLink: () => {
+      if (!model.callerAuthenticated || model.roomId !== '' || model.issuingLink || model.hostLink) {
         return { model }
       }
-      return { model: { ...model, creatingRoom: true, roomError: Option.none() }, commands: [CreateRoom.make()] }
+      return { model: { ...model, issuingLink: true, roomError: Option.none() }, commands: [IssueHostLink.make()] }
+    },
+    HostLinkIssued: ({ url }) => ({
+      model: {
+        ...model,
+        issuingLink: false,
+        hostLink: model.issuingLink && model.callerAuthenticated ? url : null,
+        hostCopied: null,
+      },
+    }),
+    HostLinkFailed: () => ({
+      model: { ...model, issuingLink: false, roomError: Option.some('Could not create the host link. Try again.') },
+    }),
+    ClickedCopyHostLink: () =>
+      model.hostLink ? { model, commands: [CopyHostLink.make({ url: model.hostLink })] } : { model },
+    HostLinkCopied: ({ copied }) => ({ model: { ...model, hostCopied: copied } }),
+    DismissedHostLink: () => ({ model: { ...model, hostLink: null, hostCopied: null } }),
+    ClickedCreateRoom: () => {
+      if (
+        (model.hostToken === null && (!model.callerAuthenticated || model.singleRoom)) ||
+        model.creatingRoom ||
+        Option.isSome(model.createdRoom)
+      ) {
+        return { model }
+      }
+      return {
+        model: { ...model, creatingRoom: true, roomError: Option.none() },
+        commands: [CreateRoom.make({ token: model.hostToken })],
+      }
     },
     RoomCreated: ({ room }) => ({
       model: {
         ...model,
         creatingRoom: false,
-        createdRoom: model.callerAuthenticated ? Option.some(room) : Option.none(),
+        createdRoom:
+          model.callerAuthenticated || (model.hostToken !== null && model.creatingRoom)
+            ? Option.some(room)
+            : Option.none(),
         inviteCopied: Option.none(),
       },
     }),
     RoomCreationFailed: ({ reason }) => ({ model: { ...model, creatingRoom: false, roomError: Option.some(reason) } }),
-    DismissedRoomDetails: () => ({ model: { ...model, createdRoom: Option.none(), inviteCopied: Option.none() } }),
+    DismissedRoomDetails: () => ({
+      model: { ...model, createdRoom: Option.none(), hostToken: null, inviteCopied: Option.none() },
+    }),
     ClickedCopyInvite: () =>
       Option.match(model.createdRoom, {
         onNone: () => ({ model }),
@@ -184,6 +219,8 @@ export const update = (model: Model, message: Message): Transition =>
       model: modifyFields(model, {
         nameDraft: () => null,
         nameError: () => null,
+        hostLink: () => null,
+        issuingLink: () => false,
         createdRoom: () => Option.none(),
         callerAuthenticated: () => false,
         confirmingNewGame: () => false,
@@ -214,6 +251,8 @@ export const update = (model: Model, message: Message): Transition =>
       model: modifyFields(reconcile(model, model.syncedGame, Array.drop(model.pendingWrites, 1)), {
         nameDraft: () => null,
         nameError: () => null,
+        hostLink: () => null,
+        issuingLink: () => false,
         createdRoom: () => Option.none(),
         creatingRoom: () => false,
         callerAuthenticated: () => false,
