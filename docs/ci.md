@@ -13,6 +13,8 @@ Restrict the GitHub **production** environment to the `main` branch. Store the e
 
 Both environments currently use separate tokens in the same account. Workers Scripts Write applies across that account. Keep push access limited to trusted contributors.
 
+To enable `/admin`, generate a separate random key with `openssl rand -hex 32`. Save it in your password manager and set the GitHub **production** environment secret `BINGO_ADMIN_KEY` before deployment. Use the same value for manual production deployments. Removing the secret disables admin access on the next deploy. Each preview derives its own admin key and the local preview access command prints it alongside the caller PIN.
+
 ## PR preview setup
 
 1. Use a dedicated Cloudflare preview account with a workers.dev subdomain.

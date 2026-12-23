@@ -12,6 +12,7 @@ export interface ServerConfigData {
   readonly port: number
   readonly dbPath: string
   readonly distDir: string
+  readonly adminKey?: string | undefined
   readonly callerPin: string
   readonly generatedPin: boolean
   readonly inviteCode: Option.Option<string>
@@ -50,6 +51,7 @@ export class ServerConfig extends Context.Service<ServerConfig, ServerConfigData
       const sessionSecret = Option.getOrElse(configuredSecret, () => randomBytes(32).toString('hex'))
 
       return {
+        adminKey: Option.getOrUndefined(yield* optionalNonEmpty('BINGO_ADMIN_KEY')),
         host,
         port,
         dbPath,

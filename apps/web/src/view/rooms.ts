@@ -183,7 +183,7 @@ export const roomPanel = (model: Model, h: Html.H<Message>, joinForm: View.Conte
             .class('font-display text-xl font-bold break-all')
             .children(`Playing in ${model.syncedGame.roomName ?? roomLabel(model.roomId)}`),
           ...(model.roomId === ''
-            ? []
+            ? [h.a.attr('href', '/admin').class('text-sm font-bold underline').children('Admin dashboard')]
             : [h.a.attr('href', '/').class('text-sm font-bold underline').children('Back to main room')])
         ),
       ...(model.callerAuthenticated ? [nameForm(model, h)] : []),

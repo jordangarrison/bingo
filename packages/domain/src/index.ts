@@ -364,3 +364,27 @@ export const SharedGameState = Schema.Struct({
 export type SharedGameState = typeof SharedGameState.Type
 
 export const SharedGameStateJsonString = Schema.fromJsonString(SharedGameState)
+
+export const AdminAction = Schema.Union([
+  Schema.Struct({ kind: Schema.Literals(['list', 'create', 'issue', 'reset', 'delete']) }),
+  Schema.Struct({ kind: Schema.Literal('rename'), name: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal('revoke'), digest: Schema.String }),
+])
+export type AdminAction = typeof AdminAction.Type
+export const RoomSummary = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  calls: Schema.Number,
+  pattern: Schema.String,
+  updated: Schema.Number,
+})
+export type RoomSummary = typeof RoomSummary.Type
+export const AdminResult = Schema.Struct({
+  rooms: Schema.optional(Schema.Array(RoomSummary)),
+  links: Schema.optional(Schema.Array(Schema.Struct({ digest: Schema.String, expires: Schema.Number }))),
+  created: Schema.optional(CreatedRoom),
+  pin: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
+  linkId: Schema.optional(Schema.String),
+})
+export type AdminResult = typeof AdminResult.Type

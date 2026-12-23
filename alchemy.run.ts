@@ -30,9 +30,10 @@ export default Stack(
       routes: [],
       main: './apps/server/src/worker.ts',
       compatibility: { date: '2026-11-01', flags: ['nodejs_compat'] },
-      assets: { directory: './dist', runWorkerFirst: ['/api/*', '/'] },
+      assets: { directory: './dist', runWorkerFirst: ['/api/*', '/', '/admin', '/admin/'] },
       env: {
         ROOM: DurableObject('BingoRoom'),
+        BINGO_ADMIN_KEY: yield* Config.Redacted('BINGO_ADMIN_KEY').pipe(Config.withDefault(Redacted.make(''))),
         BINGO_CALLER_PIN: yield* Config.Redacted('BINGO_CALLER_PIN'),
         BINGO_SESSION_SECRET: yield* Config.Redacted('BINGO_SESSION_SECRET'),
         BINGO_INVITE_CODE: invite,

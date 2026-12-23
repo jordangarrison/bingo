@@ -16,6 +16,16 @@ In the main room, unlock **Caller** and open **Rooms → Create host link**. Cop
 
 The recipient selects **Create my room**, saves the new caller PIN and player link, then selects **Start calling**. They can manage that room and share its player QR code. They cannot use its credentials to create more rooms or access the main room. Opening the link alone does not claim it. If the claim is interrupted after redemption, issue a fresh link.
 
+## Admin dashboard
+
+Open `/admin` or select **Rooms → Admin dashboard** in the main room. Sign in with the separate admin key. The app keeps the key in memory until you sign out or reload the page.
+
+Select **Refresh** to see the latest pattern, call count and last change for each room. Older Cloudflare rooms appear after someone opens them again. The SQLite server lists existing rooms immediately.
+
+- Save the player link and caller PIN when creating a room. A PIN reset signs out callers for that room and persists across deployments, including for the main room.
+- Deleting a room permanently removes its board and invalidates its invite. The main room cannot be deleted.
+- Copy each new host link immediately. Use the short ID to revoke an unused link. Redeemed links leave the list and their rooms remain independent.
+
 ## Deploy to Cloudflare
 
 GitHub Actions deploys production on pushes to `main`. See [deployment setup](docs/ci.md) for environment secrets, PR previews and cleanup. The steps below also support a manual deployment.
@@ -29,6 +39,7 @@ The game runs on a Worker with static assets and one SQLite-backed Durable Objec
 
 | Variable | Purpose |
 | --- | --- |
+| `BINGO_ADMIN_KEY` | Generate separately with `openssl rand -hex 32`. Admin access stays disabled if absent or shorter than 32 characters. |
 | `BINGO_CALLER_PIN` | Required for Cloudflare. Give this only to the caller. |
 | `BINGO_SESSION_SECRET` | Required for Cloudflare. Generate once with `openssl rand -hex 32`. Reuse it across deploys. Changing it signs everyone out. |
 | `BINGO_INVITE_CODE` | Required for production. Give viewers this room code. Local games without a code allow anyone with the URL to watch. |

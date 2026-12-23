@@ -36,7 +36,7 @@ interface RateLimitEntry {
   readonly windowStart: number
 }
 
-const safeEqual = (left: string, right: string): boolean => {
+export const safeEqual = (left: string, right: string): boolean => {
   const leftBuf = Buffer.from(left, 'utf-8')
   const rightBuf = Buffer.from(right, 'utf-8')
   if (leftBuf.length !== rightBuf.length) {
@@ -61,7 +61,10 @@ export interface AuthServiceShape {
 }
 
 export class AuthService extends Context.Service<AuthService, AuthServiceShape>()('bingo/AuthService') {
-  public static readonly forRoom = Effect.fnUntraced(function* makeAuthService(room?: CreatedRoom) {
+  public static readonly forRoom = Effect.fnUntraced(function* makeAuthService(
+    room?: CreatedRoom,
+    override?: () => string | undefined
+  ) {
     const family = yield* ServerConfig
     const config = room ? { ...family, inviteCode: Option.some(room.inviteCode), callerPin: room.callerPin } : family
     const suffix = room ? `_${room.roomId}` : ''
@@ -70,17 +73,20 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
     const attemptsRef = yield* Ref.make(HashMap.empty<string, RateLimitEntry>())
     const inviteRequired = Option.isSome(config.inviteCode)
 
-    const signToken = (role: 'caller' | 'viewer'): string => {
-      const sig = createHmac('sha256', config.sessionSecret).update(`bingo:${role}:v1${suffix}`).digest('hex')
+    // A reset changes the caller signature without interrupting viewer sessions.
+    const signToken = (role: 'caller' | 'viewer', pinOverride?: string): string => {
+      const sig = createHmac('sha256', config.sessionSecret)
+        .update(`bingo:${role}:v1${suffix}${pinOverride ?? ''}`)
+        .digest('hex')
       return `${role}.${sig}`
     }
 
-    const callerToken = signToken('caller')
+    const callerToken = () => signToken('caller', override?.())
     const viewerToken = signToken('viewer')
 
     const checkCallerSync = (meta: AuthRequestMeta): boolean => {
       const token = meta.cookies[callerCookieName]
-      return token !== undefined && token.length > 0 && safeEqual(token, callerToken)
+      return token !== undefined && token.length > 0 && safeEqual(token, callerToken())
     }
 
     const checkViewerSync = (meta: AuthRequestMeta): boolean => {
@@ -145,13 +151,16 @@ export class AuthService extends Context.Service<AuthService, AuthServiceShape>(
       candidate: string
     ) {
       yield* assertUnderRateLimit(meta.clientIp)
-      if (!safeEqual(candidate.trim(), config.callerPin)) {
+      const pinOverride = override?.()
+      if (!safeEqual(candidate.trim(), pinOverride ?? config.callerPin)) {
         yield* recordFailure(meta.clientIp)
         return yield* Effect.fail(new AuthDeniedError({ status: 401, message: 'Incorrect caller PIN.' }))
       }
       yield* clearFailures(meta.clientIp)
       return {
-        cookieHeader: Option.some(formatCookie(callerCookieName, callerToken, COOKIE_MAX_AGE_SECONDS, meta.secure)),
+        cookieHeader: Option.some(
+          formatCookie(callerCookieName, signToken('caller', pinOverride), COOKIE_MAX_AGE_SECONDS, meta.secure)
+        ),
         status: {
           callerAuthenticated: true,
           viewerAuthenticated: true,

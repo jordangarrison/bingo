@@ -1,4 +1,4 @@
-import { CreatedRoom, SharedGameState } from '@bingo/domain'
+import { RoomSummary, CreatedRoom, SharedGameState } from '@bingo/domain'
 import type { DurableObjectState, DurableObjectNamespace, Fetcher } from '@cloudflare/workers-types'
 import * as ConfigProvider from 'effect/ConfigProvider'
 import * as Effect from 'effect/Effect'
@@ -18,6 +18,7 @@ import { defaultGameState, GameStore, sanitizeGameState } from './store'
 interface Env {
   ROOM: DurableObjectNamespace
   ASSETS: Fetcher
+  BINGO_ADMIN_KEY?: string
   BINGO_CALLER_PIN: string
   BINGO_SESSION_SECRET: string
   BINGO_INVITE_CODE?: string
@@ -39,12 +40,43 @@ const initialize = Effect.fn('bingo.rooms.initialize')(function* initialize(env:
 })
 
 export class BingoRoom {
-  private app?: ReturnType<BingoRoom['makeApp']>
+  private app: undefined | ReturnType<BingoRoom['makeApp']>
   private readonly ctx: DurableObjectState
   private readonly env: Env
   constructor(ctx: DurableObjectState, env: Env) {
     this.ctx = ctx
     this.env = env
+  }
+  private directory(id: string, add: boolean) {
+    const key = `room:${id}`
+    if (add) {
+      this.ctx.storage.kv.put(key, true)
+    } else {
+      this.ctx.storage.kv.delete(key)
+    }
+  }
+  private async register(id: string, add: boolean) {
+    const response = await this.env.ROOM.getByName(familyName).fetch(`https://room/directory/${id}`, {
+      method: add ? 'PUT' : 'DELETE',
+    })
+    if (!response.ok) {
+      throw new Error('Directory unavailable')
+    }
+  }
+  private async registerLegacy(id: string) {
+    await this.register(id, true)
+    this.ctx.storage.kv.put('registered', true)
+  }
+  private summary(id: string) {
+    const { kv } = this.ctx.storage
+    const game = kv.get<SharedGameState>('game') ?? defaultGameState()
+    return {
+      id,
+      name: game.roomName ?? '',
+      calls: game.calledNumbers.length,
+      pattern: game.patternId,
+      updated: kv.get<number>('updated') ?? 0,
+    }
   }
   private makeApp() {
     const { ctx, env } = this
@@ -55,10 +87,10 @@ export class BingoRoom {
     }
     const rooms = Layer.effect(
       Rooms,
-      Effect.gen(function* loadRoom() {
+      Effect.gen({ self: this }, function* loadRoom() {
         const credentials = kv.get<CreatedRoom>('credentials')
         const family = ctx.id.equals(env.ROOM.idFromName(familyName))
-        const auth = yield* AuthService.forRoom(credentials)
+        const auth = yield* AuthService.forRoom(credentials, () => kv.get<string>('pin'))
         const store = yield* GameStore.make(Effect.sync(read), (change) =>
           Effect.sync(() => {
             const current = read()
@@ -72,18 +104,69 @@ export class BingoRoom {
                     calledNumbers: change.patternOnly ? current.calledNumbers : change.game.calledNumbers,
                     revision,
                   })
+            if (!family && !kv.get('credentials')) {
+              return current
+            }
             kv.put('game', clean)
+            kv.put('updated', Date.now())
             return clean
           })
         )
         const id = family ? '' : credentials?.roomId
         return {
-          hostLinks: hostLinks((sql, ...args) => ctx.storage.sql.exec(sql, ...args).toArray().length > 0),
+          hostLinks: hostLinks((sql, ...args) => ctx.storage.sql.exec(sql, ...args).toArray()),
+          list: Effect.gen({ self: this }, function* listRooms() {
+            const ids = [...kv.list({ prefix: 'room:' })].map(([key]) => key)
+            const summaries = yield* Effect.forEach(
+              ids,
+              (key) =>
+                Effect.tryPromise({
+                  try: async () => {
+                    const response = await env.ROOM.getByName(key.slice(5)).fetch('https://room/summary')
+                    if (response.status === 404) {
+                      kv.delete(key)
+                      return []
+                    }
+                    return [Schema.decodeUnknownSync(RoomSummary)(await response.json())]
+                  },
+                  catch: () => new RoomCreationFailed(),
+                }),
+              { concurrency: 4 }
+            )
+            return [this.summary(''), ...summaries.flat()]
+          }),
+          resetPin: (_id: string, pin: string) =>
+            Effect.sync(() => {
+              kv.put('pin', pin)
+            }),
+          remove: (roomId: string) =>
+            Effect.tryPromise({
+              try: async () => {
+                kv.delete('credentials')
+                kv.delete('game')
+                kv.delete('pin')
+                kv.delete('updated')
+                kv.delete('registered')
+                this.app = undefined
+                await this.register(roomId, false)
+              },
+              catch: () => new RoomCreationFailed(),
+            }),
           find: (roomId: string) =>
             Effect.succeed(
               roomId === id ? Option.some({ auth, store, singleRoom: credentials?.singleRoom }) : Option.none()
             ),
-          create: (room: CreatedRoom) => initialize(env, room),
+          create: (room: CreatedRoom) =>
+            initialize(env, room).pipe(
+              Effect.flatMap(() =>
+                family
+                  ? Effect.sync(() => this.directory(room.roomId, true))
+                  : Effect.tryPromise({
+                      try: () => this.register(room.roomId, true),
+                      catch: () => new RoomCreationFailed(),
+                    })
+              )
+            ),
         }
       })
     )
@@ -95,14 +178,30 @@ export class BingoRoom {
   }
   async fetch(request: Request): Promise<Response> {
     // Only object-to-object calls can reach this path. The public Worker forwards /api/ only.
-    if (new URL(request.url).pathname === '/initialize') {
+    const path = new URL(request.url).pathname
+    const { kv } = this.ctx.storage
+    if (path.startsWith('/directory/') && this.ctx.id.equals(this.env.ROOM.idFromName(familyName))) {
+      this.directory(path.slice(11), request.method === 'PUT')
+      return new Response(null, { status: 204 })
+    }
+    const existing = kv.get<CreatedRoom>('credentials')
+    if (path === '/summary') {
+      return existing ? Response.json(this.summary(existing.roomId)) : new Response(null, { status: 404 })
+    }
+    if (path === '/initialize') {
       const room = Schema.decodeUnknownSync(CreatedRoom)(await request.json())
-      const { kv } = this.ctx.storage
+
       if (!this.ctx.id.equals(this.env.ROOM.idFromName(room.roomId)) || kv.get('credentials')) {
         return new Response(null, { status: 409 })
       }
       kv.put('credentials', room)
+      kv.put('updated', Date.now())
+      kv.put('registered', true)
+      this.app = undefined
       return new Response(null, { status: 204 })
+    }
+    if (existing && !kv.get('registered')) {
+      this.ctx.waitUntil(this.registerLegacy(existing.roomId))
     }
     this.app ??= this.makeApp()
     return this.app.handler(request)
@@ -114,6 +213,9 @@ export default {
     const url = new URL(request.url)
     if (url.pathname === '/' && url.searchParams.has('join')) {
       url.pathname = '/api/join'
+    }
+    if (url.pathname === '/admin' || url.pathname === '/admin/') {
+      return env.ASSETS.fetch(new URL('/', url).href)
     }
     if (!url.pathname.startsWith('/api/')) {
       return env.ASSETS.fetch(request.url)
