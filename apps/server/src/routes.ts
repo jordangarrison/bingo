@@ -1,5 +1,4 @@
 import { GameRpc } from '@bingo/contracts'
-import { MAX_ROOM_NAME_LENGTH } from '@bingo/domain'
 import * as Effect from 'effect/Effect'
 import * as HttpRouter from 'effect/http/HttpRouter'
 import * as HttpServerRequest from 'effect/http/HttpServerRequest'
@@ -8,6 +7,7 @@ import * as Option from 'effect/Option'
 import { RpcSerialization, RpcServer } from 'effect/rpc'
 import * as Schema from 'effect/Schema'
 
+import { adminRequest, validName } from './admin'
 import type { AuthRequestMeta } from './auth'
 import { AuthService } from './auth'
 import { ServerConfig } from './config'
@@ -96,6 +96,7 @@ export const BingoRoutes = HttpRouter.use((router) =>
     const rooms = yield* Rooms
     const config = yield* ServerConfig
     yield* router.add('GET', '/api/join', joinLink(rooms, config))
+    yield* router.add('POST', '/api/admin', (request) => adminRequest(rooms, config, request))
     yield* router.add('POST', '/api/host-links', (request) =>
       Effect.gen(function* issueHostLink() {
         if (requestedRoom(requestUrl(request)) !== '') {
@@ -202,7 +203,7 @@ export const BingoRoutes = HttpRouter.use((router) =>
                 return yield* Effect.fail('CallerRequired' as const)
               }
               const trimmed = name.trim()
-              if (!trimmed || trimmed.length > MAX_ROOM_NAME_LENGTH || /[\p{Cc}]/u.test(trimmed)) {
+              if (!validName(trimmed)) {
                 return yield* Effect.fail('InvalidRoomName' as const)
               }
               return yield* store.write({ name: trimmed })

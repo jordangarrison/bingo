@@ -12,6 +12,7 @@ const derive = (purpose) => createHmac('sha256', key).update(`${stage}/${purpose
 const credentials = {
   BINGO_CALLER_PIN: String(parseInt(derive('caller').slice(0, 12), 16) % 100000000).padStart(8, '0'),
   BINGO_INVITE_CODE: derive('invite').slice(0, 12),
+  BINGO_ADMIN_KEY: derive('admin'),
   BINGO_SESSION_SECRET: derive('session'),
 }
 
@@ -23,6 +24,7 @@ if (command === 'deploy' && process.env.GITHUB_ACTIONS === 'true') {
   })
 } else if (command === 'access' && !process.env.CI && process.stdout.isTTY) {
   console.log('Room code:', credentials.BINGO_INVITE_CODE)
+  console.log('Admin key:', credentials.BINGO_ADMIN_KEY)
   console.log('Caller PIN:', credentials.BINGO_CALLER_PIN)
 } else {
   throw new Error('Use deploy in GitHub Actions or access in a private local terminal')

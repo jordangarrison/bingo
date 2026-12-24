@@ -91,6 +91,7 @@ export const SQLiteRoomsLayer = Layer.effect(
       (database) => Effect.sync(() => database.close())
     )
     db.exec(`
+      CREATE TABLE IF NOT EXISTS caller_overrides (id TEXT PRIMARY KEY, pin TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS game_state (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         called_numbers TEXT NOT NULL, pattern_id TEXT NOT NULL,
@@ -119,7 +120,14 @@ export const SQLiteRoomsLayer = Layer.effect(
     const credentials = db.prepare(
       'SELECT id AS roomId, invite_code AS inviteCode, caller_pin AS callerPin, single_room FROM rooms WHERE id = ?'
     )
-    const family = { auth: yield* AuthService.make, store: yield* makeStorage(db, 'game_state')(1) }
+    const override = (id: string) => () => {
+      const pin = db.prepare('SELECT pin FROM caller_overrides WHERE id=?').get(id)?.pin
+      return typeof pin === 'string' ? pin : undefined
+    }
+    const family = {
+      auth: yield* AuthService.forRoom(undefined, override('')),
+      store: yield* makeStorage(db, 'game_state')(1),
+    }
     const makeStore = makeStorage(db, 'rooms')
     // Share a single listener bus and rate limiter per active room.
     const active = MutableHashMap.empty<string, Effect.Effect<Room>>()
@@ -140,7 +148,7 @@ export const SQLiteRoomsLayer = Layer.effect(
         const load = yield* Effect.cached(
           Effect.all({
             singleRoom: Effect.succeed(row.single_room === 1),
-            auth: AuthService.forRoom(room).pipe(Effect.provideService(ServerConfig, config)),
+            auth: AuthService.forRoom(room, override(id)).pipe(Effect.provideService(ServerConfig, config)),
             store: makeStore(id),
           })
         )
@@ -148,7 +156,30 @@ export const SQLiteRoomsLayer = Layer.effect(
         return Option.some(yield* load)
       })
     return {
-      hostLinks: hostLinks((sql, ...args) => db.prepare(sql).get(...args) !== undefined),
+      hostLinks: hostLinks((sql, ...args) => db.prepare(sql).all(...args)),
+      list: Effect.sync(() =>
+        db
+          .prepare(`SELECT '' AS id,room_name,json_array_length(called_numbers) AS calls,pattern_id,unixepoch(updated_at) AS updated FROM game_state
+      UNION ALL SELECT id,room_name,json_array_length(called_numbers),pattern_id,unixepoch(updated_at) FROM rooms ORDER BY updated DESC`)
+          .all()
+          .map((row) => ({
+            id: String(row.id),
+            name: String(row.room_name ?? ''),
+            calls: Number(row.calls),
+            pattern: String(row.pattern_id),
+            updated: Number(row.updated) * 1000,
+          }))
+      ),
+      resetPin: (id, pin) =>
+        Effect.sync(() => {
+          db.prepare('INSERT OR REPLACE INTO caller_overrides VALUES (?,?)').run(id, pin)
+        }),
+      remove: (id) =>
+        Effect.sync(() => {
+          db.prepare('DELETE FROM rooms WHERE id=?').run(id)
+          db.prepare('DELETE FROM caller_overrides WHERE id=?').run(id)
+          MutableHashMap.remove(active, id)
+        }),
       find,
       create: (room: CreatedRoom) =>
         Effect.try({

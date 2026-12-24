@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto'
 
-import type { CreatedRoom } from '@bingo/domain'
+import type { CreatedRoom, RoomSummary } from '@bingo/domain'
 import * as Context from 'effect/Context'
 import type * as Effect from 'effect/Effect'
 import type * as Option from 'effect/Option'
@@ -19,6 +19,9 @@ export interface Room {
 export class Rooms extends Context.Service<
   Rooms,
   {
+    readonly list: Effect.Effect<readonly RoomSummary[], RoomCreationFailed>
+    readonly resetPin: (id: string, pin: string) => Effect.Effect<void>
+    readonly remove: (id: string) => Effect.Effect<void, RoomCreationFailed>
     readonly hostLinks: ReturnType<typeof hostLinks>
     readonly find: (roomId: string) => Effect.Effect<Option.Option<Room>>
     readonly create: (room: CreatedRoom) => Effect.Effect<void, RoomCreationFailed>

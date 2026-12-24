@@ -48,6 +48,7 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          BINGO_ADMIN_KEY: ${{ secrets.BINGO_ADMIN_KEY }}
           BINGO_CALLER_PIN: ${{ secrets.BINGO_CALLER_PIN }}
           BINGO_INVITE_CODE: ${{ secrets.BINGO_INVITE_CODE }}
           BINGO_SESSION_SECRET: ${{ secrets.BINGO_SESSION_SECRET }}
